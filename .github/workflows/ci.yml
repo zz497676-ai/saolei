@@ -1,0 +1,56 @@
+name: CI
+
+on:
+  push:
+    branches: ["**"]
+  pull_request:
+
+env:
+  CARGO_TERM_COLOR: always
+  RUSTFLAGS: "-D warnings"
+
+jobs:
+  gatekeeper:
+    name: cargo gatekeeper
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install toolchain
+        run: rustup component add rustfmt clippy
+
+      - uses: Swatinem/rust-cache@v2
+
+      - name: Format
+        run: cargo fmt --all --check
+
+      - name: Check
+        run: cargo check --workspace --all-targets
+
+      - name: Clippy
+        run: cargo clippy --workspace --all-targets -- -D warnings
+
+      - name: Test
+        run: cargo test --workspace
+
+      # ARCH.md rule: the pure logic layer must never gain an async runtime, a
+      # UI toolkit, or a protocol dependency. This is the check that keeps the
+      # layering from eroding one convenient import at a time.
+      - name: Core stays dependency-pure
+        run: |
+          if cargo tree -p nexus-core --edges normal \
+             | grep -E "tokio|ratatui|rmcp|crossterm"; then
+            echo "::error::nexus-core picked up a forbidden dependency (see ARCH.md section 1)"
+            exit 1
+          fi
+          echo "nexus-core is clean"
+
+      # The ignored tests are Phase 2/3/4's work list. Print them so the count
+      # is visible in every CI run and progress is legible from the log.
+      - name: Outstanding work list
+        run: cargo test --workspace -- --ignored --list
+
+      - name: Docs
+        env:
+          RUSTDOCFLAGS: "-D warnings"
+        run: cargo doc --workspace --no-deps

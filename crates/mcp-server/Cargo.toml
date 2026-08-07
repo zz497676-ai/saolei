@@ -1,0 +1,30 @@
+[package]
+name = "nexus-mcp"
+description = "NEXUS-SWEEPER Model Context Protocol server: exposes the engine as JSON-RPC tools."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[[bin]]
+name = "nexus-mcp"
+path = "src/main.rs"
+
+[dependencies]
+nexus-core = { workspace = true, features = ["serde"] }
+nexus-solver = { workspace = true, features = ["serde"] }
+serde = { workspace = true }
+serde_json = { workspace = true }
+thiserror = { workspace = true }
+tokio = { workspace = true, features = ["rt-multi-thread", "macros", "io-std", "sync", "signal"] }
+tracing = { workspace = true }
+tracing-subscriber = { workspace = true, features = ["env-filter"] }
+
+# Phase 3 wires this up in `main.rs`. It is declared now so the dependency is
+# resolved and vendored from day one, but no `rmcp` API is called yet — that
+# keeps `cargo check` green while the transport is still a stub.
+rmcp = { workspace = true, features = ["server", "macros", "transport-io"] }
+
+[lints]
+workspace = true

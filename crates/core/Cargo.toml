@@ -1,0 +1,22 @@
+[package]
+name = "nexus-core"
+description = "NEXUS-SWEEPER pure logic layer: board, cells, game state machine."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+
+# NOTE (ARCH.md rule): this crate must never gain an async runtime, a UI
+# toolkit, or an LLM/network dependency. `cargo tree -p nexus-core` is part of
+# CI precisely to keep that promise honest.
+[dependencies]
+thiserror = { workspace = true }
+serde = { workspace = true, optional = true }
+
+[features]
+default = []
+serde = ["dep:serde"]
+
+[lints]
+workspace = true

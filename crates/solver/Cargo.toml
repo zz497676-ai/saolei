@@ -1,0 +1,19 @@
+[package]
+name = "nexus-solver"
+description = "NEXUS-SWEEPER algorithm layer: CSP solver and Monte Carlo probability estimator."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+nexus-core = { workspace = true }
+serde = { workspace = true, optional = true }
+
+[features]
+default = []
+serde = ["dep:serde", "nexus-core/serde"]
+
+[lints]
+workspace = true

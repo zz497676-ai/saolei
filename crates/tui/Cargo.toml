@@ -1,0 +1,26 @@
+[package]
+name = "nexus-tui"
+description = "NEXUS-SWEEPER cyberpunk terminal interface with probability heatmap overlay."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[[bin]]
+name = "nexus-sweeper"
+path = "src/main.rs"
+
+[dependencies]
+nexus-core = { workspace = true }
+nexus-solver = { workspace = true }
+
+# NOTE: do not add a direct `crossterm` dependency. ratatui re-exports the
+# exact crossterm version it was built against as `ratatui::crossterm`; a
+# separate entry in this file will eventually resolve to a *different* semver
+# major and produce the classic "expected Event, found Event" type mismatch.
+# Always import terminal types through `ratatui::crossterm`.
+ratatui = { workspace = true }
+
+[lints]
+workspace = true

@@ -1,0 +1,7 @@
+edition = "2021"
+max_width = 100
+use_field_init_shorthand = true
+# Let struct literals, calls and arrays use the full line width instead of
+# rustfmt's much narrower defaults. Keeps the many small value-type literals in
+# `nexus-core` on one line each.
+use_small_heuristics = "Max"
