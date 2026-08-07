@@ -1,0 +1,668 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>三维状态自测 · NEXUS</title>
+<meta name="description" content="二十道题，三条曲线，一份可以从今天下午就开始执行的行动清单。">
+<!-- Inlined as a data URI: the binary stays the whole deployment, and the
+     browser's automatic /favicon.ico request stops 404-ing. -->
+<link rel="icon" href="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAzMiAzMiI+PHJlY3Qgd2lkdGg9IjMyIiBoZWlnaHQ9IjMyIiByeD0iNyIgZmlsbD0iIzBlMTExYyIvPjxwYXRoIGQ9Ik0xNiA1LjUgMjcgMjVINVoiIGZpbGw9InJnYmEoMCwyMjksMjU1LC4xOCkiIHN0cm9rZT0iIzAwZTVmZiIgc3Ryb2tlLXdpZHRoPSIyLjQiIHN0cm9rZS1saW5lam9pbj0icm91bmQiLz48Y2lyY2xlIGN4PSIxNiIgY3k9IjUuNSIgcj0iMi44IiBmaWxsPSIjZmYwMDgwIi8+PC9zdmc+">
+<style>
+/* Palette ported from crates/tui/src/theme.rs so the page and the terminal
+   UI share one visual identity. */
+:root {
+  --bg: #080a12;
+  --panel: #0e111c;
+  --panel-2: #141928;
+  --border: #262e44;
+  --accent: #00e5ff;
+  --accent-alt: #ff0080;
+  --warn: #ffb000;
+  --safe: #00ff94;
+  --danger: #ff2d55;
+  --text: #c6d0eb;
+  --dim: #5c688a;
+  --radius: 14px;
+  --shadow: 0 18px 50px -20px rgba(0, 229, 255, .35);
+}
+
+* { box-sizing: border-box; }
+
+html { -webkit-text-size-adjust: 100%; }
+
+body {
+  margin: 0;
+  background:
+    radial-gradient(900px 520px at 12% -8%, rgba(0, 229, 255, .12), transparent 60%),
+    radial-gradient(760px 460px at 92% 4%, rgba(255, 0, 128, .10), transparent 62%),
+    var(--bg);
+  background-attachment: fixed;
+  color: var(--text);
+  font: 400 16px/1.75 -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC",
+        "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans SC", sans-serif;
+  min-height: 100vh;
+  padding: 20px 16px 56px;
+  display: flex;
+  justify-content: center;
+}
+
+main { width: 100%; max-width: 560px; }
+
+.screen { display: none; animation: rise .38s cubic-bezier(.2, .7, .3, 1) both; }
+.screen.active { display: block; }
+
+@keyframes rise {
+  from { opacity: 0; transform: translateY(14px); }
+  to { opacity: 1; transform: none; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .screen, .bar > i, .radar-shape { animation: none !important; transition: none !important; }
+}
+
+h1, h2, h3 { line-height: 1.35; margin: 0; font-weight: 700; }
+
+.eyebrow {
+  font-size: 12px;
+  letter-spacing: .22em;
+  text-transform: uppercase;
+  color: var(--accent);
+  margin: 0 0 14px;
+}
+
+/* ---------- Screen 1: the 3:4 cover card ---------------------------------- */
+
+.cover {
+  aspect-ratio: 3 / 4;
+  border: 1px solid var(--border);
+  border-radius: 20px;
+  background:
+    linear-gradient(158deg, rgba(0, 229, 255, .16), transparent 46%),
+    linear-gradient(20deg, rgba(255, 0, 128, .18), transparent 52%),
+    var(--panel);
+  box-shadow: var(--shadow);
+  padding: 30px 26px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  position: relative;
+  overflow: hidden;
+}
+
+.cover::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background-image:
+    linear-gradient(rgba(0, 229, 255, .05) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(0, 229, 255, .05) 1px, transparent 1px);
+  background-size: 34px 34px;
+  mask-image: radial-gradient(circle at 70% 24%, #000 0%, transparent 68%);
+  pointer-events: none;
+}
+
+.cover > * { position: relative; z-index: 1; }
+
+.cover h1 { font-size: clamp(30px, 8.4vw, 42px); letter-spacing: -.01em; }
+
+.cover h1 em {
+  font-style: normal;
+  background: linear-gradient(96deg, var(--accent), var(--accent-alt));
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+.cover .lede { color: var(--dim); margin: 16px 0 0; font-size: 15px; }
+
+.axis-chips { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 22px; }
+
+.chip {
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  padding: 5px 13px;
+  font-size: 13px;
+  color: var(--accent);
+  background: rgba(0, 229, 255, .07);
+}
+
+/* ---------- Buttons ------------------------------------------------------- */
+
+button { font: inherit; cursor: pointer; }
+
+.primary {
+  width: 100%;
+  border: 0;
+  border-radius: 12px;
+  padding: 15px 20px;
+  font-weight: 700;
+  font-size: 16px;
+  color: #04070e;
+  background: linear-gradient(96deg, var(--accent), #7ae7ff 55%, var(--accent-alt));
+  transition: transform .16s ease, filter .16s ease;
+}
+
+.primary:hover { filter: brightness(1.08); }
+.primary:active { transform: translateY(1px); }
+.primary:disabled { opacity: .5; cursor: not-allowed; filter: none; }
+
+.ghost {
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: transparent;
+  color: var(--dim);
+  padding: 10px 16px;
+  font-size: 14px;
+  transition: color .16s ease, border-color .16s ease;
+}
+
+.ghost:hover { color: var(--accent); border-color: var(--accent); }
+.ghost:disabled { opacity: .35; cursor: not-allowed; }
+
+/* ---------- Screen 2: the quiz ------------------------------------------- */
+
+.progress-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  font-size: 13px;
+  color: var(--dim);
+  margin-bottom: 10px;
+}
+
+.progress-head b { color: var(--accent); font-size: 20px; font-variant-numeric: tabular-nums; }
+
+.track {
+  height: 4px;
+  border-radius: 99px;
+  background: var(--panel-2);
+  overflow: hidden;
+  margin-bottom: 26px;
+}
+
+.track > i {
+  display: block;
+  height: 100%;
+  width: 0;
+  border-radius: 99px;
+  background: linear-gradient(90deg, var(--accent), var(--accent-alt));
+  transition: width .32s cubic-bezier(.2, .7, .3, 1);
+}
+
+.q-dimension { font-size: 12px; letter-spacing: .2em; color: var(--accent-alt); margin-bottom: 10px; }
+.q-prompt { font-size: clamp(20px, 5.4vw, 25px); margin-bottom: 26px; }
+
+.options { display: flex; flex-direction: column; gap: 11px; }
+
+.option {
+  text-align: left;
+  width: 100%;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--panel);
+  color: var(--text);
+  padding: 15px 17px;
+  font-size: 15.5px;
+  line-height: 1.6;
+  display: flex;
+  gap: 13px;
+  align-items: flex-start;
+  transition: border-color .16s ease, background .16s ease, transform .16s ease;
+}
+
+.option:hover { border-color: var(--accent); background: var(--panel-2); }
+.option:active { transform: scale(.99); }
+
+.option[aria-pressed="true"] {
+  border-color: var(--accent);
+  background: rgba(0, 229, 255, .12);
+  box-shadow: inset 0 0 0 1px rgba(0, 229, 255, .35);
+}
+
+.option .key {
+  flex: 0 0 24px;
+  height: 24px;
+  border-radius: 7px;
+  border: 1px solid var(--border);
+  color: var(--dim);
+  font-size: 12px;
+  display: grid;
+  place-items: center;
+  margin-top: 3px;
+}
+
+.option[aria-pressed="true"] .key { border-color: var(--accent); color: var(--accent); }
+
+.quiz-foot { margin-top: 22px; display: flex; justify-content: space-between; align-items: center; }
+.quiz-foot .hint { font-size: 13px; color: var(--dim); }
+
+/* ---------- Screen 3: the report ----------------------------------------- */
+
+.card {
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--panel);
+  padding: 22px;
+  margin-bottom: 14px;
+}
+
+.verdict {
+  text-align: center;
+  background:
+    linear-gradient(160deg, rgba(0, 229, 255, .14), transparent 52%),
+    linear-gradient(20deg, rgba(255, 0, 128, .14), transparent 56%),
+    var(--panel);
+  box-shadow: var(--shadow);
+  padding: 30px 22px 26px;
+}
+
+.verdict h2 {
+  font-size: clamp(26px, 7vw, 34px);
+  background: linear-gradient(96deg, var(--accent), var(--accent-alt));
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+.verdict .tagline { color: var(--dim); margin: 14px auto 0; max-width: 30em; font-size: 15px; }
+
+.radar-wrap { display: grid; place-items: center; margin: 4px 0 18px; }
+.radar { width: min(100%, 320px); height: auto; overflow: visible; }
+.radar-grid { fill: none; stroke: var(--border); stroke-width: 1; }
+.radar-spoke { stroke: var(--border); stroke-width: 1; }
+.radar-shape { fill: rgba(0, 229, 255, .2); stroke: var(--accent); stroke-width: 2; stroke-linejoin: round; }
+.radar-dot { fill: var(--accent); }
+.radar-label { fill: var(--text); font-size: 13px; font-weight: 700; }
+.radar-value { fill: var(--accent); font-size: 12px; font-variant-numeric: tabular-nums; }
+
+.bars { display: flex; flex-direction: column; gap: 14px; }
+.bar-row { display: grid; grid-template-columns: 3em 1fr 4.5em; gap: 12px; align-items: center; font-size: 14px; }
+.bar { height: 7px; border-radius: 99px; background: var(--panel-2); overflow: hidden; }
+.bar > i { display: block; height: 100%; border-radius: 99px; background: linear-gradient(90deg, var(--accent), var(--accent-alt)); width: 0; transition: width .8s cubic-bezier(.2, .7, .3, 1); }
+.bar-row .val { text-align: right; color: var(--dim); font-variant-numeric: tabular-nums; }
+.bar-row .val b { color: var(--accent); font-size: 16px; }
+
+.section h3 { font-size: 18px; margin-bottom: 12px; color: #e6ecff; }
+.section h3::before { content: ""; display: inline-block; width: 3px; height: 15px; background: linear-gradient(var(--accent), var(--accent-alt)); border-radius: 2px; margin-right: 9px; vertical-align: -2px; }
+.section p { margin: 0 0 14px; font-size: 15.5px; }
+.section p:last-child { margin-bottom: 0; }
+.section strong { color: var(--accent); font-weight: 700; }
+
+.actions { list-style: none; padding: 0; margin: 0; display: flex; flex-direction: column; gap: 13px; }
+.action { border: 1px solid var(--border); border-radius: 12px; padding: 15px 16px; background: var(--panel-2); }
+.action .top { display: flex; justify-content: space-between; gap: 12px; align-items: baseline; margin-bottom: 7px; }
+.action .title { font-weight: 700; color: #e6ecff; }
+.action .horizon { flex: none; font-size: 12px; padding: 3px 10px; border-radius: 99px; border: 1px solid; }
+.horizon.today { color: var(--safe); border-color: rgba(0, 255, 148, .4); background: rgba(0, 255, 148, .09); }
+.horizon.this_week { color: var(--accent); border-color: rgba(0, 229, 255, .4); background: rgba(0, 229, 255, .09); }
+.horizon.this_month { color: var(--warn); border-color: rgba(255, 176, 0, .4); background: rgba(255, 176, 0, .09); }
+.action .detail { font-size: 14.5px; color: var(--text); margin: 0; }
+
+.meta { font-size: 12.5px; color: var(--dim); text-align: center; margin: 2px 0 16px; }
+
+.disclaimer {
+  border: 1px solid rgba(255, 176, 0, .3);
+  background: rgba(255, 176, 0, .06);
+  border-radius: 12px;
+  padding: 15px 17px;
+  font-size: 13px;
+  line-height: 1.75;
+  color: #d8c9a4;
+  margin-bottom: 14px;
+}
+
+.disclaimer b { color: var(--warn); display: block; margin-bottom: 5px; letter-spacing: .06em; }
+
+.report-foot { display: flex; gap: 10px; }
+.report-foot .ghost { flex: 1; }
+
+.fineprint { font-size: 12px; color: var(--dim); text-align: center; margin-top: 22px; line-height: 1.7; }
+
+.error {
+  border: 1px solid rgba(255, 45, 85, .45);
+  background: rgba(255, 45, 85, .09);
+  color: #ffb3c2;
+  border-radius: 12px;
+  padding: 14px 16px;
+  font-size: 14px;
+  margin-bottom: 14px;
+}
+
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+</style>
+</head>
+<body>
+<main>
+
+<!-- ===================== 1. cover ===================== -->
+<section class="screen active" id="screen-intro" aria-labelledby="cover-title">
+  <div class="cover">
+    <div>
+      <p class="eyebrow">NEXUS · 自我探索</p>
+      <h1 id="cover-title">你的<em>三维状态</em><br>自测</h1>
+      <p class="lede">二十道题，三条曲线。<br>不给你贴标签，只把你已经知道的事情说清楚。</p>
+      <div class="axis-chips" id="axis-chips"></div>
+    </div>
+    <div>
+      <button class="primary" id="start">开始测试 · 约 3 分钟</button>
+      <p class="fineprint" style="margin-top:14px">全部计算在服务端完成，不保存你的作答。</p>
+    </div>
+  </div>
+  <div class="disclaimer" style="margin-top:16px" id="intro-disclaimer"></div>
+</section>
+
+<!-- ===================== 2. quiz ===================== -->
+<section class="screen" id="screen-quiz" aria-labelledby="q-prompt">
+  <div class="progress-head">
+    <span><b id="q-index">1</b> / <span id="q-total">20</span></span>
+    <span id="q-remaining"></span>
+  </div>
+  <div class="track"><i id="q-track"></i></div>
+
+  <p class="q-dimension" id="q-dimension"></p>
+  <h2 class="q-prompt" id="q-prompt"></h2>
+  <div class="options" id="q-options" role="group" aria-labelledby="q-prompt"></div>
+
+  <div class="quiz-foot">
+    <button class="ghost" id="back">← 上一题</button>
+    <span class="hint" id="q-hint">选一个最接近的</span>
+  </div>
+</section>
+
+<!-- ===================== 3. report ===================== -->
+<section class="screen" id="screen-report" aria-live="polite">
+  <div id="report-error"></div>
+  <div id="report-body"></div>
+</section>
+
+</main>
+
+<script>
+"use strict";
+
+const $ = (id) => document.getElementById(id);
+const screens = { intro: $("screen-intro"), quiz: $("screen-quiz"), report: $("screen-report") };
+
+const state = { questions: [], axes: [], answers: new Map(), cursor: 0 };
+
+function show(name) {
+  for (const [key, el] of Object.entries(screens)) el.classList.toggle("active", key === name);
+  window.scrollTo({ top: 0, behavior: "instant" in window ? "instant" : "auto" });
+}
+
+/* Escape first, then apply the two bits of markdown the corpus actually uses.
+   Doing it in this order means report copy can never inject markup. */
+function esc(s) {
+  return String(s).replace(/[&<>"']/g, (c) =>
+    ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+}
+
+function richText(body) {
+  return String(body)
+    .split(/\n{2,}/)
+    .filter((p) => p.trim() !== "")
+    .map((p) => "<p>" + esc(p.trim()).replace(/\*\*(.+?)\*\*/g, "<strong>$1</strong>") + "</p>")
+    .join("");
+}
+
+/* ---------- boot ---------- */
+
+async function boot() {
+  const res = await fetch("/api/questions");
+  if (!res.ok) throw new Error("题库加载失败");
+  const data = await res.json();
+
+  state.questions = data.questions;
+  state.axes = data.axes;
+
+  $("q-total").textContent = state.questions.length;
+  $("axis-chips").innerHTML = data.axes
+    .map((a) => '<span class="chip">' + esc(a.label) + "</span>")
+    .join("");
+  $("intro-disclaimer").innerHTML =
+    "<b>请先读这一段</b>" + esc(data.disclaimer);
+}
+
+/* ---------- quiz ---------- */
+
+function axisLabel(key) {
+  const axis = state.axes.find((a) => a.key === key);
+  return axis ? axis.label : key;
+}
+
+function renderQuestion() {
+  const q = state.questions[state.cursor];
+  const n = state.questions.length;
+
+  $("q-index").textContent = state.cursor + 1;
+  $("q-track").style.width = ((state.cursor / n) * 100) + "%";
+  $("q-remaining").textContent = "还剩 " + (n - state.cursor - 1) + " 题";
+  $("q-dimension").textContent = axisLabel(q.dimension) + " 维度";
+  $("q-prompt").textContent = q.prompt;
+  $("back").disabled = state.cursor === 0;
+
+  const chosen = state.answers.get(q.id);
+  $("q-options").innerHTML = q.options
+    .map((opt, i) =>
+      '<button type="button" class="option" data-index="' + i + '" aria-pressed="' +
+      (chosen === i) + '"><span class="key">' + "ABCD"[i] + "</span><span>" +
+      esc(opt.label) + "</span></button>")
+    .join("");
+
+  for (const button of $("q-options").querySelectorAll(".option")) {
+    button.addEventListener("click", () => choose(q.id, Number(button.dataset.index)));
+  }
+}
+
+function choose(questionId, index) {
+  state.answers.set(questionId, index);
+  if (state.cursor < state.questions.length - 1) {
+    state.cursor += 1;
+    renderQuestion();
+  } else {
+    submit();
+  }
+}
+
+/* ---------- report ---------- */
+
+async function submit() {
+  $("q-track").style.width = "100%";
+  $("report-error").innerHTML = "";
+  $("report-body").innerHTML =
+    '<div class="card" style="text-align:center">正在生成你的报告…</div>';
+  show("report");
+
+  const answers = state.questions.map((q) => ({
+    question_id: q.id,
+    choice_index: state.answers.get(q.id),
+  }));
+
+  let res;
+  try {
+    res = await fetch("/api/report", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ answers }),
+    });
+  } catch (e) {
+    return failed("网络请求失败，请检查连接后重试。");
+  }
+
+  const payload = await res.json().catch(() => null);
+  if (!res.ok || !payload) {
+    const message = payload && payload.error ? payload.error : "报告生成失败。";
+    if (payload && payload.question_id != null) {
+      const idx = state.questions.findIndex((q) => q.id === payload.question_id);
+      if (idx >= 0) {
+        state.cursor = idx;
+        failed(message + "（已跳回第 " + (idx + 1) + " 题）");
+        renderQuestion();
+        show("quiz");
+        return;
+      }
+    }
+    return failed(message);
+  }
+
+  renderReport(payload);
+}
+
+function failed(message) {
+  $("report-error").innerHTML = '<div class="error">' + esc(message) + "</div>";
+  $("report-body").innerHTML =
+    '<div class="report-foot"><button class="ghost" id="restart">重新开始</button></div>';
+  wireRestart();
+}
+
+function radar(scores) {
+  const size = 300, cx = size / 2, cy = size / 2 + 6, r = 96;
+  const axes = state.axes.map((a) => ({ label: a.label, value: scores[a.key] ?? 0 }));
+  const at = (i, radius) => {
+    const angle = (Math.PI * 2 * i) / axes.length - Math.PI / 2;
+    return [cx + Math.cos(angle) * radius, cy + Math.sin(angle) * radius];
+  };
+  const ring = (radius) =>
+    axes.map((_, i) => at(i, radius).map((v) => v.toFixed(1)).join(",")).join(" ");
+
+  const shape = axes
+    .map((a, i) => at(i, (Math.max(0, Math.min(100, a.value)) / 100) * r).map((v) => v.toFixed(1)).join(","))
+    .join(" ");
+
+  const spokes = axes
+    .map((_, i) => {
+      const [x, y] = at(i, r);
+      return '<line class="radar-spoke" x1="' + cx + '" y1="' + cy + '" x2="' +
+             x.toFixed(1) + '" y2="' + y.toFixed(1) + '"/>';
+    })
+    .join("");
+
+  const dots = axes
+    .map((a, i) => {
+      const [x, y] = at(i, (Math.max(0, Math.min(100, a.value)) / 100) * r);
+      return '<circle class="radar-dot" cx="' + x.toFixed(1) + '" cy="' + y.toFixed(1) + '" r="3.5"/>';
+    })
+    .join("");
+
+  const labels = axes
+    .map((a, i) => {
+      const [x, y] = at(i, r + 30);
+      const anchor = Math.abs(x - cx) < 2 ? "middle" : x > cx ? "start" : "end";
+      return '<text class="radar-label" x="' + x.toFixed(1) + '" y="' + y.toFixed(1) +
+             '" text-anchor="' + anchor + '">' + esc(a.label) + "</text>" +
+             '<text class="radar-value" x="' + x.toFixed(1) + '" y="' + (y + 17).toFixed(1) +
+             '" text-anchor="' + anchor + '">' + a.value + "</text>";
+    })
+    .join("");
+
+  return '<svg class="radar" viewBox="0 0 ' + size + " " + size +
+    '" role="img" aria-label="三维得分雷达图">' +
+    [r, r * 0.66, r * 0.33].map((rr) => '<polygon class="radar-grid" points="' + ring(rr) + '"/>').join("") +
+    spokes +
+    '<polygon class="radar-shape" points="' + shape + '"/>' +
+    dots + labels +
+    "</svg>";
+}
+
+function renderReport(payload) {
+  const r = payload.report;
+
+  const bars = state.axes
+    .map((a) =>
+      '<div class="bar-row"><span>' + esc(a.label) + '</span>' +
+      '<span class="bar"><i data-width="' + (r.scores[a.key] ?? 0) + '"></i></span>' +
+      '<span class="val"><b>' + (r.scores[a.key] ?? 0) + "</b>/100</span></div>")
+    .join("");
+
+  const sections = r.sections
+    .map((s) =>
+      '<div class="card section"><h3>' + esc(s.heading) + "</h3>" + richText(s.body) + "</div>")
+    .join("");
+
+  const horizonLabel = { today: "今天", this_week: "本周", this_month: "本月" };
+  const actions = r.action_plan
+    .map((a) =>
+      '<li class="action"><div class="top"><span class="title">' + esc(a.title) +
+      '</span><span class="horizon ' + esc(a.horizon) + '">' +
+      esc(horizonLabel[a.horizon] || a.horizon) + '</span></div>' +
+      '<p class="detail">' + esc(a.detail) + "</p></li>")
+    .join("");
+
+  $("report-body").innerHTML =
+    '<div class="card verdict"><p class="eyebrow">你的类型</p><h2>' + esc(r.personality_type) +
+      '</h2><p class="tagline">' + esc(r.tagline) + "</p></div>" +
+    '<div class="card"><div class="radar-wrap">' + radar(r.scores) + '</div>' +
+      '<div class="bars">' + bars + "</div>" +
+      '<p class="meta" style="margin-top:18px">' + esc(state.axes.map((a) => a.hint).join(" · ")) + "</p></div>" +
+    '<p class="meta">全文 ' + payload.char_count + " 字 · 下限 " + payload.min_chars + " 字</p>" +
+    sections +
+    '<div class="card section"><h3>行动清单</h3><ul class="actions">' + actions + "</ul></div>" +
+    '<div class="disclaimer"><b>免责声明</b>' + esc(r.disclaimer) + "</div>" +
+    '<div class="report-foot"><button class="ghost" id="copy">复制全文</button>' +
+      '<button class="ghost" id="restart">重新测一次</button></div>';
+
+  requestAnimationFrame(() => {
+    for (const fill of $("report-body").querySelectorAll(".bar > i")) {
+      fill.style.width = fill.dataset.width + "%";
+    }
+  });
+
+  const copy = $("copy");
+  copy.addEventListener("click", async () => {
+    try {
+      await navigator.clipboard.writeText(payload.markdown);
+      copy.textContent = "已复制 ✓";
+    } catch (e) {
+      copy.textContent = "复制失败";
+    }
+    setTimeout(() => { copy.textContent = "复制全文"; }, 1800);
+  });
+  wireRestart();
+}
+
+function wireRestart() {
+  const button = $("restart");
+  if (!button) return;
+  button.addEventListener("click", () => {
+    state.answers.clear();
+    state.cursor = 0;
+    $("q-track").style.width = "0%";
+    show("intro");
+  });
+}
+
+/* ---------- wiring ---------- */
+
+$("start").addEventListener("click", () => {
+  state.cursor = 0;
+  renderQuestion();
+  show("quiz");
+});
+
+$("back").addEventListener("click", () => {
+  if (state.cursor > 0) {
+    state.cursor -= 1;
+    renderQuestion();
+  }
+});
+
+document.addEventListener("keydown", (event) => {
+  if (!screens.quiz.classList.contains("active")) return;
+  const index = "abcd1234".indexOf(event.key.toLowerCase());
+  if (index >= 0) {
+    choose(state.questions[state.cursor].id, index % 4);
+  } else if (event.key === "ArrowLeft" && state.cursor > 0) {
+    state.cursor -= 1;
+    renderQuestion();
+  }
+});
+
+boot().catch((error) => {
+  $("axis-chips").innerHTML = '<span class="chip">加载失败</span>';
+  $("start").disabled = true;
+  $("intro-disclaimer").textContent = String(error.message || error);
+});
+</script>
+</body>
+</html>

@@ -5,6 +5,8 @@ members = [
     "crates/solver",
     "crates/mcp-server",
     "crates/tui",
+    "crates/assessment",
+    "crates/web",
 ]
 
 [workspace.package]
@@ -17,6 +19,7 @@ repository = "https://github.com/zz497676-ai/saolei"
 [workspace.dependencies]
 nexus-core = { path = "crates/core" }
 nexus-solver = { path = "crates/solver" }
+nexus-assess = { path = "crates/assessment" }
 
 thiserror = "2.0"
 serde = { version = "1.0", features = ["derive"] }
@@ -26,6 +29,9 @@ rmcp = "3.1"
 ratatui = "0.30"
 tracing = "0.1"
 tracing-subscriber = "0.3"
+axum = "0.8"
+tower = "0.5"
+http-body-util = "0.1"
 
 # Shared lint policy. The Rust compiler is this project's final gatekeeper
 # (see ARCH.md), so every crate opts in via `[lints] workspace = true`.

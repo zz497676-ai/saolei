@@ -1,0 +1,33 @@
+[package]
+name = "nexus-web"
+description = "HTTP surface for the assessment engine: one self-contained page plus a JSON API."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[[bin]]
+name = "nexus-web"
+path = "src/main.rs"
+
+# This crate owns every dependency the assessment product needs to talk HTTP.
+# `nexus-assess` stays pure so that scoring is testable without a runtime, and
+# so the latency budget is a property of the code rather than a hope.
+[dependencies]
+nexus-assess = { workspace = true }
+axum = { workspace = true }
+serde = { workspace = true, features = ["derive"] }
+serde_json = { workspace = true }
+tokio = { workspace = true, features = ["rt-multi-thread", "macros", "net", "signal"] }
+tracing = { workspace = true }
+tracing-subscriber = { workspace = true, features = ["env-filter"] }
+
+# The API tests drive the `Router` directly through `tower::ServiceExt::oneshot`,
+# so they never bind a port and never race on one.
+[dev-dependencies]
+tower = { workspace = true, features = ["util"] }
+http-body-util = { workspace = true }
+
+[lints]
+workspace = true
