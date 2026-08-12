@@ -1,0 +1,37 @@
+[package]
+name = "nexus-site-cli"
+description = "Reads content/, writes dist/, and previews the blog over HTTP. All of the personal site's I/O lives here."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+
+# The package is `nexus-site-cli` so it cannot be confused with the library it
+# drives, but the binary is `nexus-site` because that is what gets typed.
+[[bin]]
+name = "nexus-site"
+path = "src/main.rs"
+
+# NOTE (ARCH.md section 7): every filesystem call, every socket and the only
+# async runtime in this product live in this crate. `nexus-site` stays pure so
+# the build stays reproducible and the tests stay free of tempdirs.
+#
+# There is no argument-parsing dependency on purpose. Three subcommands and four
+# flags do not justify `clap`'s transitive tree, and `Cli::parse_from` being a
+# pure function over an iterator means the CLI surface is unit-testable like
+# everything else here.
+#
+# There is no file-watching dependency either, and that is a consequence of the
+# design rather than a sacrifice: `serve` rebuilds the whole site per request,
+# which at this size is faster than the notification round trip would be.
+[dependencies]
+nexus-site = { workspace = true }
+thiserror = { workspace = true }
+axum = { workspace = true }
+tokio = { workspace = true, features = ["rt-multi-thread", "macros", "net", "signal"] }
+tracing = { workspace = true }
+tracing-subscriber = { workspace = true, features = ["env-filter"] }
+
+[lints]
+workspace = true

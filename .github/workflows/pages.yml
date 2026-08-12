@@ -1,0 +1,73 @@
+name: Pages
+
+# 把 content/ 构建成静态站并发布到 GitHub Pages。
+#
+# 这是「零成本部署」那条铁律的兑现处（ARCH.md 第 7 节）：公开仓库的 Pages 托管
+# 免费，Actions 的免费额度也够——所以路径过滤写得很紧，只有内容或站点代码变了
+# 才跑，改扫雷引擎不会白白烧掉一次构建。
+
+# 注意：现在只留了手动触发。`nexus-site-cli build` 目前是 `todo!()`，
+# 自动触发会让 main 上每次改内容都红一次。把第 7 节的待办清单做完之后，
+# 取消下面 push: 那一段的注释，这个工作流就自动跑了。
+on:
+  # push:
+  #   branches: [main]
+  #   paths:
+  #     - "content/**"
+  #     - "crates/site/**"
+  #     - "crates/site-cli/**"
+  #     - "Cargo.toml"
+  #     - "Cargo.lock"
+  #     - ".github/workflows/pages.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+# 同时只跑一个部署。排队而不是取消，这样连着推两次不会把第一次的产物丢掉。
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  build:
+    name: build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: Swatinem/rust-cache@v2
+
+      # --base-path 是项目站点的必需品：站点在 https://<用户名>.github.io/<仓库名>/
+      # 底下，不带前缀的绝对链接会解析到高一级目录，整站 404。
+      #
+      # 之所以是命令行参数而不是写进 content/site.toml，是为了让同一份 checkout
+      # 既能本地在根目录预览，又能在这里按项目路径构建。
+      - name: Build
+        run: |
+          cargo run --release -p nexus-site-cli -- build \
+            --content content \
+            --out dist \
+            --base-path "/${GITHUB_REPOSITORY#*/}/"
+
+      - uses: actions/configure-pages@v5
+
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: dist
+
+  deploy:
+    name: deploy
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4

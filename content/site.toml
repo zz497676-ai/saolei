@@ -1,0 +1,19 @@
+# 站点配置。语法和文章的 front matter 完全一样（见 crates/site/src/frontmatter.rs），
+# 只是不需要 +++ 围栏。只认三种值：字符串、字符串数组、true/false。
+#
+# 每一项都可以删掉，删了就用默认值。
+
+title = "无标题站点"
+tagline = "还没有写简介。编辑 content/site.toml 改掉这一行。"
+author = ""
+language = "zh-CN"
+
+# 部署前缀。GitHub Pages 的「项目站点」地址是 https://<用户名>.github.io/<仓库名>/，
+# 所有站内链接都得带上 /<仓库名>/ 这个前缀，否则整站的链接会高一级目录、全部 404。
+#
+# 本地预览时不需要它，所以这里留 "/"，由 CI 在构建时用 --base-path 覆盖
+# （见 .github/workflows/pages.yml）。
+#
+# 如果以后绑了自己的域名，或者改用「用户站点」（仓库名叫 <用户名>.github.io），
+# 那时站点就在根目录上，这一项和 CI 里的那个参数都可以拿掉。
+base_path = "/"

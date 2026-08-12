@@ -7,6 +7,8 @@ members = [
     "crates/tui",
     "crates/assessment",
     "crates/web",
+    "crates/site",
+    "crates/site-cli",
 ]
 
 [workspace.package]
@@ -20,6 +22,7 @@ repository = "https://github.com/zz497676-ai/saolei"
 nexus-core = { path = "crates/core" }
 nexus-solver = { path = "crates/solver" }
 nexus-assess = { path = "crates/assessment" }
+nexus-site = { path = "crates/site" }
 
 thiserror = "2.0"
 serde = { version = "1.0", features = ["derive"] }
@@ -32,6 +35,11 @@ tracing-subscriber = "0.3"
 axum = "0.8"
 tower = "0.5"
 http-body-util = "0.1"
+
+# The one external crate `nexus-site` is allowed (see its Cargo.toml). Default
+# features are off because they pull in `getopts` for pulldown-cmark's own CLI,
+# which this workspace has no use for.
+pulldown-cmark = { version = "0.13", default-features = false, features = ["html"] }
 
 # Shared lint policy. The Rust compiler is this project's final gatekeeper
 # (see ARCH.md), so every crate opts in via `[lints] workspace = true`.
