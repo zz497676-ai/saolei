@@ -1,0 +1,236 @@
+# NEXUS ARENA — map, cadence and win conditions
+#
+# One lane running corner to corner across a 96x32 tile field, one tower and one
+# nexus per side, two neutral camps off-lane. Destroy the enemy nexus to win.
+#
+# Distances are micro-units (1_000_000 per tile), durations are ticks (20 per
+# second), percentages are per-mille.
+
+[bounds]
+width = 96_000_000
+height = 32_000_000
+
+# Blue walks this polyline forwards, Red walks it backwards, so one lane serves
+# both sides and the map cannot drift out of symmetry.
+[[lane.waypoints]]
+x = 8_000_000
+y = 6_000_000
+[[lane.waypoints]]
+x = 30_000_000
+y = 12_000_000
+[[lane.waypoints]]
+x = 48_000_000
+y = 16_000_000
+[[lane.waypoints]]
+x = 66_000_000
+y = 20_000_000
+[[lane.waypoints]]
+x = 88_000_000
+y = 26_000_000
+
+[blue_fountain]
+x = 5_000_000
+y = 4_000_000
+
+[red_fountain]
+x = 91_000_000
+y = 28_000_000
+
+# --- structures ------------------------------------------------------------
+#
+# Towers hit hard enough that diving one under-levelled is a real mistake, which
+# is what gives the lane a shape. They regenerate out of combat until the
+# escalation cutoff below.
+
+[blue_tower]
+attack_interval = 22
+regen_milli_per_tick = 2_400
+regen_delay = 160
+radius = 900_000
+[blue_tower.position]
+x = 26_000_000
+y = 11_000_000
+[blue_tower.stats]
+max_hp = 3_200
+attack_damage = 175
+armor = 60
+magic_resist = 60
+attack_range = 6_400_000
+
+[red_tower]
+attack_interval = 22
+regen_milli_per_tick = 2_400
+regen_delay = 160
+radius = 900_000
+[red_tower.position]
+x = 70_000_000
+y = 21_000_000
+[red_tower.stats]
+max_hp = 3_200
+attack_damage = 175
+armor = 60
+magic_resist = 60
+attack_range = 6_400_000
+
+[blue_nexus]
+attack_interval = 26
+regen_milli_per_tick = 1_600
+regen_delay = 200
+radius = 1_300_000
+[blue_nexus.position]
+x = 8_000_000
+y = 6_000_000
+[blue_nexus.stats]
+max_hp = 4_800
+attack_damage = 140
+armor = 45
+magic_resist = 45
+attack_range = 5_600_000
+
+[red_nexus]
+attack_interval = 26
+regen_milli_per_tick = 1_600
+regen_delay = 200
+radius = 1_300_000
+[red_nexus.position]
+x = 88_000_000
+y = 26_000_000
+[red_nexus.stats]
+max_hp = 4_800
+attack_damage = 140
+armor = 45
+magic_resist = 45
+attack_range = 5_600_000
+
+# --- waves -----------------------------------------------------------------
+
+first_wave_at = 200      # 10 seconds
+wave_interval = 600      # 30 seconds
+
+[[wave]]
+id = "melee_minion"
+count = 3
+attack_interval = 20
+projectile_speed = 0
+radius = 260_000
+gold = 32
+experience = 30
+[wave.stats]
+max_hp = 460
+attack_damage = 26
+armor = 8
+magic_resist = 4
+move_speed = 128_000
+attack_range = 900_000
+
+[[wave]]
+id = "ranged_minion"
+count = 1
+attack_interval = 24
+projectile_speed = 1_400_000
+radius = 240_000
+gold = 40
+experience = 36
+[wave.stats]
+max_hp = 300
+attack_damage = 34
+armor = 3
+magic_resist = 8
+move_speed = 128_000
+attack_range = 3_400_000
+
+# --- jungle ----------------------------------------------------------------
+
+[[jungle]]
+id = "grove_sentinel"
+attack_interval = 26
+radius = 420_000
+gold = 90
+experience = 110
+first_spawn = 600
+respawn_delay = 1_400
+grants_buff = "grove_blessing"
+buff_duration = 1_200
+[jungle.position]
+x = 34_000_000
+y = 24_000_000
+[jungle.stats]
+max_hp = 1_150
+attack_damage = 60
+armor = 14
+magic_resist = 14
+attack_range = 1_100_000
+[jungle.buff_modifier]
+attack_damage = 18
+ability_power = 18
+hp_regen_milli_per_tick = 700
+
+[[jungle]]
+id = "hollow_drake"
+attack_interval = 24
+radius = 420_000
+gold = 75
+experience = 95
+first_spawn = 900
+respawn_delay = 1_600
+buff_duration = 0
+[jungle.position]
+x = 62_000_000
+y = 8_000_000
+[jungle.stats]
+max_hp = 980
+attack_damage = 54
+armor = 10
+magic_resist = 18
+attack_range = 1_100_000
+[jungle.buff_modifier]
+
+# --- economy ---------------------------------------------------------------
+
+starting_gold = 600
+gold_per_tick_milli = 120     # 0.12 gold per tick ≈ 2.4 per second
+sell_refund_permille = 600    # must stay below 1000 or selling prints gold
+assist_share_permille = 500
+experience_radius = 9_000_000
+
+respawn_base = 160            # 8 seconds
+respawn_per_level = 40        # +2 seconds per level
+
+# --- escalation ------------------------------------------------------------
+#
+# What breaks a stalemate. Minions grow every wave, and at the ten-minute mark
+# super minions arrive and towers stop healing, so a pushing advantage compounds
+# instead of being absorbed.
+#
+# `nexus_decay_after` is deliberately absent: a nexus bleeding out on a timer
+# ends matches by fiat rather than by play. Headless batch runs that need
+# termination guaranteed rather than merely very likely can set it.
+
+[escalation]
+minion_growth_permille_per_wave = 28
+super_minion_after = 12_000        # 10 minutes
+tower_regen_stops_after = 12_000
+nexus_decay_per_tick = 0
+
+[escalation.super_minion_bonus]
+max_hp = 900
+attack_damage = 55
+armor = 25
+magic_resist = 25
+
+# --- bot -------------------------------------------------------------------
+#
+# `reaction_ticks` of 4 is 200 ms, roughly human reaction time — the bot is not
+# meant to win on latency. `aim_error_permille` is the knob that matters for
+# fairness: without it a bot reading exact coordinates never misses a projectile.
+
+[bot]
+reaction_ticks = 4
+aim_error_permille = 45
+retreat_hp_permille = 280
+safe_recall_idle_ticks = 60      # 3 seconds without damage
+min_state_ticks = 12
+
+# Hard stop. Reaching it is a draw and means the escalation rules or the bots
+# need looking at.
+max_ticks = 24_000               # 20 minutes

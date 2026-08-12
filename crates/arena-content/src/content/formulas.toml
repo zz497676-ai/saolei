@@ -1,0 +1,66 @@
+# NEXUS ARENA — the numbers model
+#
+# This file does not tune numbers; it picks *formulas*. Swapping `armor.model`
+# below changes how every damage instance in the game resolves, without touching
+# a line of Rust.
+#
+# Anything this file cannot express — a bespoke mitigation curve, a resistance
+# model with more than one knee — is still reachable: implement the `Formulas`
+# trait and hand it to the simulation. If you do, give it a distinct `model_id`,
+# because that value goes into the replay fingerprint. Two engines that compute
+# damage differently while claiming the same fingerprint will accept each other's
+# replays and then quietly diverge.
+
+# How resistance becomes damage reduction.
+#
+#   multiplicative  damage * 100 / (100 + resist)
+#                   Diminishing returns, never reaches immunity. Genre standard,
+#                   and what the shipped item and hero numbers are tuned against.
+#   subtractive     max(damage - resist, damage * floor_permille / 1000)
+#                   Flat reduction with a floor. Makes armor dominant early and
+#                   nearly irrelevant late — a very different game.
+#   logistic        damage * scale / (scale + resist)
+#                   Multiplicative with a tunable knee.
+[armor]
+model = "multiplicative"
+
+# Whether percentage penetration applies before or after flat penetration.
+# Not cosmetic: against 100 armor with 30% and 20 flat, percent-first leaves 50
+# and flat-first leaves 56.
+pen_order = "percent_first"
+
+# How a critical strike scales.
+#
+#   multiplier      damage * (base_permille + bonus) / 1000
+#   missing_health  crits add a fraction of the target's missing health instead
+[crit]
+model = "multiplier"
+base_permille = 1_750
+
+# How cooldown reduction applies.
+#
+#   linear      base * (1000 - cdr) / 1000, capped at MAX_CDR_PERMILLE
+#   hyperbolic  base * 1000 / (1000 + cdr), uncapped, diminishing
+[cdr]
+model = "linear"
+
+# How base stats grow with level.
+#
+#   linear        base + growth * (level - 1)
+#   accelerating  base + growth * (level - 1) * (level + 6) / 20
+[growth]
+model = "linear"
+
+# Experience curve. `xp_base` is the cost of level 2; each level after costs
+# `xp_growth_permille / 1000` times the one before.
+xp_base = 280
+xp_growth_permille = 1_180
+
+# Kill reward: base + level * per_level + streak * per_streak.
+bounty_base = 300
+bounty_per_level = 20
+bounty_per_streak = 45
+
+# Set by the content loader to the hash of this file's parsed contents. Leave at
+# zero; anything written here is overwritten.
+model_id = 0

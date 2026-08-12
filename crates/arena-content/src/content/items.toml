@@ -1,0 +1,235 @@
+# NEXUS ARENA — item definitions
+#
+# Two tiers: four basic items with no recipe, eight completed items built from
+# them. Every recipe obeys two rules the content validator enforces:
+#
+#   total_cost >= sum of component total_cost
+#     Otherwise buy-parts, combine, sell is a gold printer, since the refund is
+#     a fraction of total_cost.
+#
+#   completed stats >= sum of component stats, per field
+#     A completed item weaker than its parts is nearly always a typo. An item
+#     that genuinely trades stats for a passive sets allow_stat_downgrade = true,
+#     which makes the intent visible in review. `bastion_core` below is the one
+#     item here that does.
+
+# ---------------------------------------------------------------------------
+# Basic — no recipe
+# ---------------------------------------------------------------------------
+[[items]]
+id = "keen_dagger"
+name = "Keen Dagger"
+total_cost = 350
+components = []
+[items.stats]
+attack_damage = 15
+[items.passive]
+passive = "none"
+
+[[items]]
+id = "hide_vest"
+name = "Hide Vest"
+total_cost = 400
+components = []
+[items.stats]
+max_hp = 180
+[items.passive]
+passive = "none"
+
+[[items]]
+id = "spark_stone"
+name = "Spark Stone"
+total_cost = 380
+components = []
+[items.stats]
+ability_power = 22
+[items.passive]
+passive = "none"
+
+[[items]]
+id = "travel_boots"
+name = "Travel Boots"
+total_cost = 300
+components = []
+[items.stats]
+move_speed = 22_000
+[items.passive]
+passive = "none"
+
+# ---------------------------------------------------------------------------
+# Boots — one component, cheap, role-flavoured
+# ---------------------------------------------------------------------------
+[[items]]
+id = "sabatons"
+name = "Iron Sabatons"
+total_cost = 750
+components = ["travel_boots"]
+[items.stats]
+move_speed = 34_000
+armor = 18
+[items.passive]
+passive = "none"
+
+[[items]]
+id = "scholar_shoes"
+name = "Scholar Shoes"
+total_cost = 780
+components = ["travel_boots"]
+[items.stats]
+move_speed = 32_000
+cdr_permille = 100
+[items.passive]
+passive = "none"
+
+[[items]]
+id = "hunters_treads"
+name = "Hunter's Treads"
+total_cost = 800
+components = ["travel_boots"]
+[items.stats]
+move_speed = 33_000
+attack_speed_bonus_permille = 160
+[items.passive]
+passive = "none"
+
+[[items]]
+id = "shadow_step"
+name = "Shadow Step"
+total_cost = 820
+components = ["travel_boots"]
+[items.stats]
+move_speed = 36_000
+flat_pen = 8
+[items.passive]
+passive = "out_of_combat_speed"
+amount = 45_000
+idle_ticks = 60
+
+# ---------------------------------------------------------------------------
+# Completed — two components each
+# ---------------------------------------------------------------------------
+[[items]]
+id = "ironhide_plate"
+name = "Ironhide Plate"
+total_cost = 1_900
+components = ["hide_vest", "hide_vest"]
+[items.stats]
+max_hp = 480
+armor = 40
+hp_regen_milli_per_tick = 900
+[items.passive]
+passive = "flat_reduction"
+amount = 6
+
+[[items]]
+id = "warden_maul"
+name = "Warden Maul"
+total_cost = 2_050
+components = ["keen_dagger", "hide_vest"]
+[items.stats]
+attack_damage = 45
+max_hp = 300
+[items.passive]
+passive = "on_hit_damage"
+amount = 18
+school = "physical"
+
+# Deliberate stat trade: fewer raw stats than its parts, in exchange for the
+# strongest sustain passive in the pack. The opt-out below is what tells the
+# validator — and a reviewer — that this is a design choice and not a typo.
+[[items]]
+id = "bastion_core"
+name = "Bastion Core"
+total_cost = 2_400
+components = ["ironhide_plate", "hide_vest"]
+allow_stat_downgrade = true
+[items.stats]
+max_hp = 600
+armor = 45
+[items.passive]
+passive = "lifesteal"
+permille = 180
+
+[[items]]
+id = "kindling_rod"
+name = "Kindling Rod"
+total_cost = 1_450
+components = ["spark_stone", "spark_stone"]
+[items.stats]
+ability_power = 62
+mana_regen_milli_per_tick = 450
+[items.passive]
+passive = "none"
+
+[[items]]
+id = "emberglass"
+name = "Emberglass"
+total_cost = 2_300
+components = ["kindling_rod", "spark_stone"]
+[items.stats]
+ability_power = 105
+cdr_permille = 80
+[items.passive]
+passive = "none"
+
+[[items]]
+id = "pyre_crown"
+name = "Pyre Crown"
+total_cost = 2_800
+components = ["emberglass", "spark_stone"]
+[items.stats]
+ability_power = 155
+max_hp = 200
+percent_pen_permille = 180
+[items.passive]
+passive = "none"
+
+[[items]]
+id = "windloop_bow"
+name = "Windloop Bow"
+total_cost = 2_150
+components = ["keen_dagger", "keen_dagger"]
+[items.stats]
+attack_damage = 48
+attack_speed_bonus_permille = 340
+crit_chance_permille = 150
+[items.passive]
+passive = "none"
+
+[[items]]
+id = "verdict"
+name = "Verdict"
+total_cost = 2_950
+components = ["windloop_bow", "keen_dagger"]
+[items.stats]
+attack_damage = 85
+attack_speed_bonus_permille = 380
+crit_chance_permille = 300
+[items.passive]
+passive = "none"
+
+[[items]]
+id = "nightfall_edge"
+name = "Nightfall Edge"
+total_cost = 2_500
+components = ["keen_dagger", "spark_stone"]
+[items.stats]
+attack_damage = 60
+ability_power = 30
+flat_pen = 18
+[items.passive]
+passive = "none"
+
+[[items]]
+id = "eclipse"
+name = "Eclipse"
+total_cost = 3_100
+components = ["nightfall_edge", "keen_dagger"]
+[items.stats]
+attack_damage = 95
+ability_power = 30
+flat_pen = 24
+crit_bonus_permille = 200
+[items.passive]
+passive = "lifesteal"
+permille = 120
