@@ -117,9 +117,10 @@ pub fn first_unit_along(
 
 /// Everything a shape hits, as ids.
 ///
-/// TODO(Phase 2): implement per [`SkillShape`], using the exact integer tests in
-/// [`crate::geometry`] — `within` for circles and range, `in_cone` for cones (the
-/// segmented form: a cone wider than 180° reaches behind the caster), and
+/// TODO(Phase 2): implement per [`crate::hero::SkillShape`], using the exact
+/// integer tests in [`crate::geometry`] — `within` for circles and range,
+/// `in_cone` for cones (the segmented form: a cone wider than 180° reaches
+/// behind the caster), and
 /// [`first_unit_along`] for projectiles. Filter by the skill's
 /// [`crate::hero::Targeting`]. Results come back in ascending id order.
 #[must_use]

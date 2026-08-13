@@ -29,7 +29,8 @@
 //! be remembered at every future call site. Instead death is **not expressible**
 //! as a mutation. The write phase discards damage aimed at an already-dead unit,
 //! and detects the single `hp > 0` → `hp <= 0` transition; bounty, experience,
-//! streak and [`MatchEvent::UnitKilled`] all hang off that transition. The second
+//! streak and [`crate::event::MatchEvent::UnitKilled`] all hang off that transition.
+//! The second
 //! hit becomes a no-op because there is no state left for it to change.
 //!
 //! ## The write phase owns the spatial invariants

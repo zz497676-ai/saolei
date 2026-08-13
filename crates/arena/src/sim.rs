@@ -10,7 +10,7 @@
 //! 2. **Upkeep** — expire buffs, tick damage-over-time, regenerate, respawn the
 //!    dead whose timer has elapsed, accrue income, spawn a due wave.
 //! 3. **Read/compute** — holding only `&World`, walk `alive()` in ascending id
-//!    order and emit [`Mutation`]s: movement, target selection, auto-attacks,
+//!    order and emit [`crate::mutation::Mutation`]s: movement, target selection,
 //!    skill resolution, tower fire.
 //! 4. **Write** — [`crate::mutation::apply_mutations`] drains the buffer and
 //!    applies each in emission order. Deaths resolve here, exactly once each.

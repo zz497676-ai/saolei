@@ -10,7 +10,7 @@
 //! bury the simulation in a backlog it could never drain.
 //!
 //! So the client tracks intent, diffs it, and emits a command only when the
-//! intent actually changes. [`crate::sim::Simulation::apply`] overwrites rather
+//! intent actually changes. [`crate::sim::Arena::apply`] overwrites rather
 //! than enqueues, which makes a duplicate command harmless.
 //!
 //! ## Rejected is not the same as erroneous

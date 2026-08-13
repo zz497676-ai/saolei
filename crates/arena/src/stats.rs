@@ -18,8 +18,8 @@
 
 use serde::{Deserialize, Serialize};
 
-/// A full attribute block. Used both for "what this unit currently has" and, in
-/// [`StatBlock`] form, for "what this item grants".
+/// A full attribute block. Used both for what a unit currently has and for what
+/// an item grants.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Stats {
