@@ -1,0 +1,21 @@
+[package]
+name = "nexus-arena"
+description = "NEXUS ARENA: a deterministic, integer-only 1v1 MOBA simulation core."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+
+# NOTE (ARCH.md section 7): this crate is the MOBA product's pure logic layer.
+# It must never gain an async runtime, a UI toolkit, a config-file parser or a
+# network client — the tick loop is pure computation, which is what makes
+# replays reproducible and the whole match assertable in a unit test. It also
+# has no dependency on `nexus-core` and never will: three product domains share
+# this workspace, not a type system.
+[dependencies]
+thiserror = { workspace = true }
+serde = { workspace = true, features = ["derive"] }
+
+[lints]
+workspace = true

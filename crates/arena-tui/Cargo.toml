@@ -1,0 +1,23 @@
+[package]
+name = "nexus-arena-tui"
+description = "NEXUS ARENA terminal client: a playable 1v1 lane in your shell."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[[bin]]
+name = "arena"
+path = "src/main.rs"
+
+[dependencies]
+nexus-arena = { workspace = true }
+nexus-arena-content = { workspace = true }
+
+# NOTE: do not add a direct `crossterm` dependency — see the same note in
+# `crates/tui/Cargo.toml`. Terminal types come from `ratatui::crossterm`.
+ratatui = { workspace = true }
+
+[lints]
+workspace = true

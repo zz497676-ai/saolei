@@ -37,9 +37,12 @@
 | `crates/tui` | `nexus-tui` | lib + `nexus-sweeper` | 赛博朋克终端界面 |
 | `crates/assessment` | `nexus-assess` | lib | **测评产品**：题库、打分、报告组装（见第 6 节） |
 | `crates/web` | `nexus-web` | lib + `nexus-web` | **测评产品**：HTTP 页面与 JSON API（见第 6 节） |
+| `crates/arena` | `nexus-arena` | lib | **MOBA 产品**：确定性 tick 模拟内核（见第 7 节） |
+| `crates/arena-content` | `nexus-arena-content` | lib | **MOBA 产品**：TOML 内容包与校验（见第 7 节） |
+| `crates/arena-tui` | `nexus-arena-tui` | lib + `arena` | **MOBA 产品**：终端客户端（见第 7 节） |
 
-后两个 crate 属于另一个产品域，与扫雷引擎**没有任何依赖关系**。它们共享 workspace，
-不共享类型系统。第 6 节说明这条边界为什么必须存在。
+后五个 crate 分属另外两个产品域，与扫雷引擎**没有任何依赖关系**。三个域共享 workspace，
+不共享类型系统。第 6 节与第 7 节说明这条边界为什么必须存在。
 
 Edition 统一 **2021**（不是 2024）。项目不使用任何 2024-only 特性，而 2021 对
 LLM 生成的 Rust 代码容错更好，能省掉 `unsafe_op_in_unsafe_fn`、`gen` 关键字一类的无谓返工。
@@ -318,3 +321,222 @@ Trait 保持同步、对象安全、无生命周期参数，与 `nexus_core::Eng
 Typst / PDF 渲染、支付 Webhook、网盘交付、小红书图文卡片均不在当前范围内。
 接缝已经留好：`AssessmentReport` 是结构化数据，在 `to_markdown()` 之外再加 `to_typst()`
 是纯增量工作，不需要改动任何既有类型。
+
+---
+
+## 7. MOBA 层（`nexus-arena` / `nexus-arena-content` / `nexus-arena-tui`）
+
+代号 **NEXUS ARENA**：一个原创的 1v1 MOBA。玩法机制（推塔、兵线、技能、装备、经济）
+是通用的，可以照着做；英雄名、台词、美术一律原创。英雄与装备全部数据驱动，
+仓库里那份只是默认内容。
+
+### 7.1 分层
+
+```
+                   ┌──────────────────────┐
+                   │   nexus-arena-tui    │   ratatui · 定步长主循环
+                   └──────────┬───────────┘
+                              ▼
+                   ┌──────────────────────┐
+                   │ nexus-arena-content  │   TOML 解析 · 校验 · 内置内容
+                   └──────────┬───────────┘
+                              ▼
+                   ┌──────────────────────┐
+                   │     nexus-arena      │   纯模拟，零运行时依赖
+                   └──────────────────────┘
+```
+
+`nexus-arena` 只依赖 `thiserror` 与 `serde`——**不认识 TOML，也不认识终端**。
+CI 里有一条与 `nexus-core` 同款的 `cargo tree` 检查盯着这件事。
+它同样**不依赖 `nexus-core`**：三个产品域共享 workspace，不共享类型系统。
+
+### 7.2 八条设计决策
+
+这些不是风格偏好。每一条都对应一个具体的、会真的发生的失败，且都能在代码里指到位置。
+
+#### 决策 1：实体表是只追加的槽表，不是 `HashMap`
+
+`std` 的 `HashMap` 每进程换一次哈希种子，遍历顺序在两次运行之间就不一样。
+「同 seed + 同指令 = 同结果」当场失效。
+
+`World::units` 是只追加的 `Vec`，`UnitId` 就是下标：查找 O(1)，遍历顺序由构造保证。
+`World::alive` 是**升序**的存活 id 列表，这条升序是别处若干不变量的地基
+（伤害结算顺序、RNG 抽取顺序）。删除走 `retain`（保序），
+**复活必须二分插入**——`push` 会让遍历顺序取决于谁先死过。
+
+槽位**永不回收**，于是「死亡是一种状态，不是一次移除」：英雄原地重置复活，
+小兵留成尸体，`UnitId` 整局有效。Bot 的目标锁、界面的镜头、在飞的弹道因此都不会失效。
+
+根目录 `clippy.toml` 用 `disallowed-types` 把 `HashMap`/`HashSet` 全 workspace 禁掉了。
+
+#### 决策 2：`alive` 成员资格不是存活判定
+
+死亡在写段当场生效，`alive` 在 tick 末尾才压缩。**两者之间**，本 tick 刚死的单位
+仍在 `alive` 里。所以「谁能拿经验 / 谁能被选中」一律查 `Unit::is_alive()`，
+绝不查 `alive` 成员资格——否则本 tick 先死的英雄会躺在尸体上分走旁边小兵的经验。
+
+#### 决策 3：定点整数，微单位，带残余累加器
+
+1 格 = 1_000_000 µu，坐标 `i32`，中间乘积 `i64`，扇形判定 `i128`，百分比走千分数。
+
+整数除法会截断。近轴向移动时 `Δ * speed / distance` 的次轴分量每 tick 都截断成 0，
+单位永远走不到。`Unit::residual` 把每 tick 的余数带进下一 tick，于是必然进位。
+残余绑定在一对特定的 `(Δ, distance)` 上，**换移动目标必须清零**。
+
+不用浮点的真正理由不是「浮点不确定」——IEEE 754 的四则与 `sqrt` 在 Rust 里跨平台是确定的。
+真正的风险是 `sin`/`cos`/`atan2`/`powf` 这类 libm 函数不保证逐位一致，
+外加长局累积舍入让状态哈希变脆。`crates/arena` 上开了 `clippy::float_arithmetic`。
+
+命中判定**全程不开方**：射程比平方距离，扇形比点乘的平方，弹道用点到线段的平方距离。
+`isqrt` 只出现在移动归一化（舍入被残余吸收）与界面显示两处。
+
+扇形的不等式**必须分段**。条件是 `cos α ≥ cos θ`；平方两侧只在同号时保序：
+
+- `cos θ ≥ 0`（张角 ≤ 180°）：右侧非负，故 `dot` 必须非负，平方不翻转。
+- `cos θ < 0`（张角 > 180°）：`dot ≥ 0` 必中；`dot < 0` 时两侧同负，**平方翻转不等号**。
+
+一句 `dot > 0 && dot² ≥ …` 会把广角技能背后本该命中的目标全部漏掉。
+
+#### 决策 4：每个 tick 是「读 → 算 → 写」
+
+槽表的直接后果是 `&mut units[a]` 与 `&mut units[b]` 不能共存，而战斗恰好需要
+（A 打 B、B 反伤 A、A 吸血）。`split_at_mut` 能绕过 `a != b`，
+但**自我治疗 / 自我施法 / 反伤打到自己**时 `a == b`，它直接 panic——
+而这个 crate 同时禁了 `panic` 和 `unsafe`。
+
+所以读段只持 `&World` 并产出 `Mutation`，写段逐条 `get_mut` 应用。
+额外收益：`a == b` 天然成立；结算顺序 = 入队顺序 = `alive` 顺序，确定性由构造保证；
+「同 tick 互相击杀」有明确语义；伤害计算成为纯函数，测试不需要构造 `World`。
+
+七个阶段，顺序本身是契约：推进时间 → 维护（buff 过期、DoT、回复、复活、收入、出兵）
+→ 读算 → 写 → 视野 → 压缩 `alive` → 判定胜负。
+
+#### 决策 5：`Mutation` 里没有 `Kill`
+
+5 血小兵在同一 tick 被英雄和塔同时命中会产生两条 `Damage`。
+若「击杀」可以入队，赏金和击杀事件会发两次。
+
+在写段加一句 `if target.is_alive()` 能挡住，但那是防御，需要在每一个未来的调用点被记得。
+改成**让击杀根本不可表达**：写段丢弃打向死人的伤害，并检测
+`hp > 0 → hp <= 0` 这**一次**跃迁，赏金、经验、连杀、事件全挂在它上面。
+第二次伤害自然变成无事发生——不是被拦住，是没有状态可改了。
+
+#### 决策 6：破局哈希不含 tick
+
+`tie_key(seed, attacker, candidate)`。**签名里没有 tick**：混进 tick 会让两个完全对称的
+候选目标每 tick 换一次排序，塔于是每 tick 换靶、前摇无限重置、一炮都打不出来。
+散开集火的效果来自 `attacker`，从来不来自 tick。
+
+再加引擎级目标黏性：锁定后保持到目标死亡、出射程或自身被打断。
+
+`Rng64` 是有状态的，抽取会影响后续全部结果，因此只保留三处：暴击、出兵抖动、野怪刷新。
+
+#### 决策 7：数值公式整体可换，分两层
+
+**数据层**决定「按什么缩放」：`DamageSpec` 带 AD / AP / 目标最大生命 / 目标已损生命
+等系数，所以「按最大生命 8% 造成法术伤害」是 TOML 写得出来的。
+**模型层**决定「怎么减伤」：`Formulas` trait 管穿透、护甲、暴击、冷却、成长。
+
+这是两个正交的轴。`mitigate(raw, armor)` 那种签名把它们合并了，
+既表达不了穿透，也表达不了百分比生命伤害。
+
+所有中间乘积走 `i64`，最后饱和回 `i32`——debug 构建下整数溢出是 panic，
+而 `cargo test` 正是 debug，一个高数值 Mod 会把测试打成崩溃而不是错误结果。
+
+#### 决策 8：迷雾有记忆，且投影层唯一
+
+`WorldView` 是 `nexus-arena` 对外**唯一**的盘面投影。`bot::decide` 的签名是
+`&WorldView`，它拿不到 `&World`——所以「Bot 不作弊」是签名保证的，不是自觉。
+
+视野只给当前 tick 会让 Bot 在草丛边缘抽搐：目标一进草就丢，一出来就重新锁。
+`WorldView` 因此带两张表：`visible` 与 `remembered`（最后已知位置）。
+记忆放在 view 层而不是 Bot 内部，因为界面也要画那个灰色残影。
+
+`view_into` 复用缓冲区。这在 release 下只值几十毫秒，但 `cargo test` 跑 debug，
+逐 tick 分配在那里会放大 20–50 倍。
+
+### 7.3 类型速查
+
+| 类型 | 说明 |
+|---|---|
+| `Vec2` / `UU` / `Tick` | 微单位坐标 / 1 格 = 1e6 µu / 20 tick 一秒 |
+| `Hasher64` | 手写 SplitMix64，显式小端喂入。**不用 `std::hash`** |
+| `Rng64` / `tie_key` | 有状态 PRNG / 无状态破局哈希（不含 tick） |
+| `Stats` / `Growth` | 全整数属性块（千分数百分比）/ 每级成长 |
+| `Formulas` / `ConfigurableFormulas` | 可换的数值模型；`model_id` 进回放指纹 |
+| `DamageSpec` / `DamageInput` | 缩放来源（数据）/ 减伤上下文（模型） |
+| `UnitId` / `Unit` / `LifeState` | 槽表下标 / 特权实体 / 死亡是状态 |
+| `Buff` / `StackPolicy` / `ChannelState` | 效果 / 同名合并策略 / 吟唱与打断 |
+| `Mutation` | 写段唯一的状态变更表达。**没有 `Kill`** |
+| `World` / `WorldView` | 特权状态 / 脱敏投影（`visible` + `remembered`） |
+| `Command` / `MatchEvent` | 意图（持久令，非事件队列）/ 引擎的回报 |
+| `RuleSet` / `Escalation` / `BotTuning` | 地图与节奏 / 终局升级 / Bot 难度旋钮 |
+| `SimFingerprint` | `content_hash` + `formulas_id` + `tick_ms` + `engine_version` |
+| `ArenaError` | **刻意不叫 `EngineError`**——那名字属于 `nexus-core` |
+
+### 7.4 内容包
+
+四个 TOML：`heroes.toml` · `items.toml` · `rules.toml` · `formulas.toml`，
+用 `include_str!` 内嵌（同 `crates/web/src/routes.rs:22`）。
+`NEXUS_ARENA_CONTENT=<目录>` 可**逐文件**覆盖——只想换一个护甲模型时，
+丢一个 `formulas.toml` 进去就够了，不必复制另外三个。
+
+`ContentPack::try_new` 是唯一入口，一次拒绝并指名 id：
+
+- id 重复、悬空引用、数值越界（`stats::limits`）
+- **合成树成环**：迭代式三色 DFS。递归 DFS 在畸形内容上正好会栈溢出，
+  而那正是这个 crate 禁 panic 的原因
+- **刷钱配方**：成品价 ≥ 子件价之和，且退款率 < 1000‰
+- **面板倒退**：默认拒绝，`allow_stat_downgrade = true` 显式豁免。
+  「让渡面板换强被动」是正当设计，但意图必须写下来。这条必须排在成环检测**之后**
+- 通过后按 id 规范化排序，再对**结构体**求哈希
+
+指纹对结构体而不是文件字节求值：CRLF 检出、加一行注释、调换两个 key 的书写顺序
+都会改变字节却不改变行为，而那些都不该让跨机器回放被拒。
+
+### 7.5 Phase 2 / 4 工作清单
+
+`nexus-arena` 的 `hash` / `rng` / `geometry` 三个模块**已实现**——它们编码的是精确算法
+（分段扇形不等式、残余累加器、投影排序、小端哈希），留成 `todo!()` 会被重新推导，
+而重新推导大概率会重现那些算法本来就要避免的 bug。其余是带 `todo!()` 的类型骨架。
+
+```bash
+cargo test --workspace -- --ignored --list   # 完整待办
+```
+
+建议顺序（上面没通，下面跑不起来）：
+
+| # | 目标 | 文件 |
+|---|---|---|
+| 1 | `Stats::sanitized` · `Buff::total_modifier` · `merge_buff` | `stats.rs` · `buff.rs` |
+| 2 | `ConfigurableFormulas` 全部方法 · `assemble_raw_damage` | `formulas.rs` |
+| 3 | `Unit::set_move_target` / `step_toward_target` / `effective_stats` | `unit.rs` |
+| 4 | `Inventory::plan_purchase`（多重集）· `apply_purchase` | `item.rs` |
+| 5 | `RuleSet` 的四个查询 · `HeroDef` 的两个 | `rules.rs` · `hero.rs` |
+| 6 | `World` 的 `spawn` / `mark_alive` / `compact_alive` / `state_hash` | `world.rs` |
+| 7 | `apply_mutations` + `resolve_death` | `mutation.rs` |
+| 8 | `view_into` + `TeamMemory::observe` | `view.rs` · `world.rs` |
+| 9 | `combat` 全部 | `combat.rs` |
+| 10 | `wave` · `economy` | `wave.rs` · `economy.rs` |
+| 11 | `Simulation::new` + 七阶段 `step` | `sim.rs` |
+| 12 | `bot::decide` 状态机 | `bot.rs` |
+| 13 | `Replay` + `SimFingerprint::check` | `replay.rs` |
+| 14 | `ContentPack::try_new` 与三个校验函数 | `arena-content/src/lib.rs` |
+| 15 | Phase 4：`input` · `render` · `app` 主循环 | `arena-tui/src/*` |
+
+`crates/arena/tests/match_ends.rs` 是「能打完一局」的完成定义：
+它同时验证兵线、经济、AI、推塔与胜利条件真的接通了。
+它的循环有 tick 上限，所以僵局是**断言失败**而不是 CI 挂住——
+默认规则下终局靠超级兵与塔停回复推动，那是强趋势而非定理。
+
+### 7.6 实现时的约定
+
+1. **一次一个函数。** 摘掉对应测试的 `#[ignore]`，跑绿，再动下一个。
+2. **不要改签名。** 需要改就先改本节，并说明为什么。
+3. **不要给 `nexus-arena` 加依赖。** 尤其不要加 `toml`——解析属于内容层。
+4. **不要在 `nexus-arena` 里写 `HashMap`、浮点运算或 `std::hash`。** 三者都有 lint 盯着。
+5. **`#[allow(dead_code)]` 是临时的。** `sim.rs`、`world.rs`、`arena-tui` 上有几处，
+   相应函数实现完就删掉。
+6. **`nexus-arena-tui` 不要直接依赖 `crossterm`。** 走 `ratatui::crossterm` 重导出，
+   理由与第 4 节第 6 条相同。
+7. **界面不做游戏判断。** 命中、射程、买不买得起全由内核裁决，经 `MatchEvent` 回报。

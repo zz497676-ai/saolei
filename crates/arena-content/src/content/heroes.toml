@@ -1,0 +1,494 @@
+# NEXUS ARENA — hero definitions
+#
+# Original heroes. Nothing here is derived from any existing game's characters,
+# names or lore; the shared vocabulary is genre mechanics, which is not anyone's
+# property. Rename them freely — the simulation reads `id`, never `name`.
+#
+# Units, throughout:
+#   distances    micro-units, 1_000_000 = one map tile
+#   durations    ticks, 20 per second
+#   percentages  per-mille, 250 = 25%
+#   regen        per-mille per tick, 1200 = 1.2 per tick
+#
+# A skill is a shape (who gets hit) plus an ordered list of effects (what happens
+# to them). Slot 0 is the passive and is never cast.
+
+# ---------------------------------------------------------------------------
+# BULWARK — fighter. Short range, high sustain, closes distance and sticks.
+# ---------------------------------------------------------------------------
+[[heroes]]
+id = "bulwark"
+name = "Bulwark"
+role = "fighter"
+base_attack_interval = 17
+attack_projectile_speed = 0
+radius = 340_000
+vision_range = 8_500_000
+recommended_build = ["sabatons", "ironhide_plate", "warden_maul", "bastion_core"]
+
+[heroes.base_stats]
+max_hp = 720
+max_mana = 260
+hp_regen_milli_per_tick = 900
+mana_regen_milli_per_tick = 550
+attack_damage = 64
+armor = 32
+magic_resist = 28
+move_speed = 182_000
+attack_range = 1_400_000
+crit_bonus_permille = 750
+
+[heroes.growth]
+max_hp = 105
+max_mana = 32
+hp_regen_milli_per_tick = 70
+attack_damage = 6
+armor = 4
+magic_resist = 3
+attack_speed_bonus_permille = 18
+
+  [[heroes.skills]]
+  id = "bulwark_passive"
+  name = "Second Wind"
+  slot = 0
+  cast_time = 0
+  channel_time = 0
+  mana_cost = 0
+  base_cooldown = 0
+  cooldown_per_rank = 0
+  targeting = "self_only"
+  effects = []
+  [heroes.skills.shape]
+  shape = "self_cast"
+
+  [[heroes.skills]]
+  id = "bulwark_charge"
+  name = "Charge"
+  slot = 1
+  cast_time = 2
+  channel_time = 0
+  mana_cost = 45
+  base_cooldown = 160
+  cooldown_per_rank = 8
+  targeting = "enemies"
+  [heroes.skills.shape]
+  shape = "dash"
+  distance = 3_600_000
+    [[heroes.skills.effects]]
+    effect = "damage"
+    school = "physical"
+    flat = 55
+    ad_permille = 700
+    [[heroes.skills.effects]]
+    effect = "apply"
+    buff_id = "charge_slow"
+    kind = "slow"
+    duration = 30
+    tick_amount = 0
+    tick_interval = 0
+    [heroes.skills.effects.policy]
+    policy = "refresh"
+    [heroes.skills.effects.modifier]
+    move_speed = -55_000
+
+  [[heroes.skills]]
+  id = "bulwark_sweep"
+  name = "Wide Sweep"
+  slot = 2
+  cast_time = 4
+  channel_time = 0
+  mana_cost = 55
+  base_cooldown = 130
+  cooldown_per_rank = 6
+  targeting = "enemies"
+  # cos(100 degrees) * 1000 — a 200-degree arc, which reaches behind the caster.
+  # The negative value is what exercises the wide-cone branch of the hit test.
+  [heroes.skills.shape]
+  shape = "cone"
+  range = 2_600_000
+  cos_half_angle_permille = -174
+    [[heroes.skills.effects]]
+    effect = "damage"
+    school = "physical"
+    flat = 70
+    ad_permille = 550
+
+  [[heroes.skills]]
+  id = "bulwark_rally"
+  name = "Rally"
+  slot = 3
+  cast_time = 3
+  channel_time = 0
+  mana_cost = 80
+  base_cooldown = 500
+  cooldown_per_rank = 30
+  targeting = "self_only"
+  [heroes.skills.shape]
+  shape = "self_cast"
+    [[heroes.skills.effects]]
+    effect = "shield"
+    duration = 100
+      [heroes.skills.effects.amount]
+      flat = 140
+      attacker_max_hp_permille = 90
+    [[heroes.skills.effects]]
+    effect = "apply"
+    buff_id = "rally"
+    kind = "stat"
+    duration = 100
+    tick_amount = 0
+    tick_interval = 0
+    [heroes.skills.effects.policy]
+    policy = "refresh"
+    [heroes.skills.effects.modifier]
+    move_speed = 32_000
+    armor = 25
+
+# ---------------------------------------------------------------------------
+# EMBER — mage. Long range, burst, damage over time.
+# ---------------------------------------------------------------------------
+[[heroes]]
+id = "ember"
+name = "Ember"
+role = "mage"
+base_attack_interval = 21
+attack_projectile_speed = 9_000_000
+radius = 300_000
+vision_range = 9_000_000
+recommended_build = ["scholar_shoes", "kindling_rod", "emberglass", "pyre_crown"]
+
+[heroes.base_stats]
+max_hp = 560
+max_mana = 480
+hp_regen_milli_per_tick = 600
+mana_regen_milli_per_tick = 1100
+attack_damage = 52
+ability_power = 30
+armor = 20
+magic_resist = 26
+move_speed = 175_000
+attack_range = 4_200_000
+crit_bonus_permille = 750
+
+[heroes.growth]
+max_hp = 78
+max_mana = 68
+mana_regen_milli_per_tick = 90
+attack_damage = 4
+ability_power = 14
+armor = 3
+magic_resist = 3
+attack_speed_bonus_permille = 12
+
+  [[heroes.skills]]
+  id = "ember_passive"
+  name = "Cinders"
+  slot = 0
+  cast_time = 0
+  channel_time = 0
+  mana_cost = 0
+  base_cooldown = 0
+  cooldown_per_rank = 0
+  targeting = "enemies"
+  effects = []
+  [heroes.skills.shape]
+  shape = "self_cast"
+
+  [[heroes.skills]]
+  id = "ember_bolt"
+  name = "Ember Bolt"
+  slot = 1
+  cast_time = 4
+  channel_time = 0
+  mana_cost = 50
+  base_cooldown = 100
+  cooldown_per_rank = 5
+  targeting = "enemies"
+  [heroes.skills.shape]
+  shape = "skill_shot"
+  range = 6_000_000
+  width = 320_000
+  speed = 1_100_000
+    [[heroes.skills.effects]]
+    effect = "damage"
+    school = "magic"
+    flat = 70
+    ap_permille = 800
+    [[heroes.skills.effects]]
+    effect = "apply"
+    buff_id = "burn"
+    kind = "damage_over_time"
+    duration = 60
+    tick_amount = 9
+    tick_interval = 10
+    [heroes.skills.effects.policy]
+    policy = "refresh"
+    [heroes.skills.effects.modifier]
+
+  [[heroes.skills]]
+  id = "ember_nova"
+  name = "Cinder Nova"
+  slot = 2
+  cast_time = 6
+  channel_time = 0
+  mana_cost = 70
+  base_cooldown = 180
+  cooldown_per_rank = 9
+  targeting = "enemies"
+  [heroes.skills.shape]
+  shape = "circle"
+  range = 5_000_000
+  radius = 1_500_000
+    [[heroes.skills.effects]]
+    effect = "damage"
+    school = "magic"
+    flat = 90
+    ap_permille = 650
+    target_max_hp_permille = 40
+
+  [[heroes.skills]]
+  id = "ember_pyre"
+  name = "Pyre"
+  slot = 3
+  cast_time = 8
+  channel_time = 0
+  mana_cost = 110
+  base_cooldown = 600
+  cooldown_per_rank = 40
+  targeting = "enemies"
+  [heroes.skills.shape]
+  shape = "circle"
+  range = 6_500_000
+  radius = 2_200_000
+    [[heroes.skills.effects]]
+    effect = "damage"
+    school = "magic"
+    flat = 180
+    ap_permille = 1100
+    target_missing_hp_permille = 80
+
+# ---------------------------------------------------------------------------
+# QUILL — marksman. Longest range, scales with attack speed and crit.
+# ---------------------------------------------------------------------------
+[[heroes]]
+id = "quill"
+name = "Quill"
+role = "marksman"
+base_attack_interval = 19
+attack_projectile_speed = 12_000_000
+radius = 300_000
+vision_range = 9_200_000
+recommended_build = ["hunters_treads", "keen_dagger", "windloop_bow", "verdict"]
+
+[heroes.base_stats]
+max_hp = 545
+max_mana = 300
+hp_regen_milli_per_tick = 620
+mana_regen_milli_per_tick = 700
+attack_damage = 70
+armor = 19
+magic_resist = 22
+move_speed = 178_000
+attack_range = 4_800_000
+crit_chance_permille = 0
+crit_bonus_permille = 800
+
+[heroes.growth]
+max_hp = 82
+max_mana = 38
+attack_damage = 8
+armor = 3
+magic_resist = 2
+attack_speed_bonus_permille = 32
+
+  [[heroes.skills]]
+  id = "quill_passive"
+  name = "Steady Aim"
+  slot = 0
+  cast_time = 0
+  channel_time = 0
+  mana_cost = 0
+  base_cooldown = 0
+  cooldown_per_rank = 0
+  targeting = "self_only"
+  effects = []
+  [heroes.skills.shape]
+  shape = "self_cast"
+
+  [[heroes.skills]]
+  id = "quill_pierce"
+  name = "Pierce"
+  slot = 1
+  cast_time = 3
+  channel_time = 0
+  mana_cost = 45
+  base_cooldown = 120
+  cooldown_per_rank = 6
+  targeting = "enemies"
+  [heroes.skills.shape]
+  shape = "skill_shot"
+  range = 6_800_000
+  width = 260_000
+  speed = 1_600_000
+    [[heroes.skills.effects]]
+    effect = "damage"
+    school = "physical"
+    flat = 60
+    ad_permille = 900
+
+  [[heroes.skills]]
+  id = "quill_vault"
+  name = "Vault"
+  slot = 2
+  cast_time = 1
+  channel_time = 0
+  mana_cost = 60
+  base_cooldown = 200
+  cooldown_per_rank = 12
+  targeting = "self_only"
+  [heroes.skills.shape]
+  shape = "dash"
+  distance = 2_800_000
+    [[heroes.skills.effects]]
+    effect = "apply"
+    buff_id = "vault_haste"
+    kind = "stat"
+    duration = 40
+    tick_amount = 0
+    tick_interval = 0
+    [heroes.skills.effects.policy]
+    policy = "refresh"
+    [heroes.skills.effects.modifier]
+    attack_speed_bonus_permille = 300
+
+  [[heroes.skills]]
+  id = "quill_volley"
+  name = "Volley"
+  slot = 3
+  cast_time = 5
+  channel_time = 0
+  mana_cost = 100
+  base_cooldown = 560
+  cooldown_per_rank = 35
+  targeting = "enemies"
+  [heroes.skills.shape]
+  shape = "cone"
+  range = 5_600_000
+  cos_half_angle_permille = 707
+    [[heroes.skills.effects]]
+    effect = "damage"
+    school = "physical"
+    flat = 130
+    ad_permille = 1000
+
+# ---------------------------------------------------------------------------
+# WISP — assassin. Fragile, mobile, punishes wounded targets.
+# ---------------------------------------------------------------------------
+[[heroes]]
+id = "wisp"
+name = "Wisp"
+role = "assassin"
+base_attack_interval = 18
+attack_projectile_speed = 0
+radius = 300_000
+vision_range = 8_800_000
+recommended_build = ["shadow_step", "keen_dagger", "nightfall_edge", "eclipse"]
+
+[heroes.base_stats]
+max_hp = 585
+max_mana = 320
+hp_regen_milli_per_tick = 700
+mana_regen_milli_per_tick = 800
+attack_damage = 68
+armor = 23
+magic_resist = 24
+move_speed = 190_000
+attack_range = 1_300_000
+crit_bonus_permille = 850
+flat_pen = 6
+
+[heroes.growth]
+max_hp = 86
+max_mana = 40
+attack_damage = 7
+armor = 3
+magic_resist = 2
+attack_speed_bonus_permille = 24
+
+  [[heroes.skills]]
+  id = "wisp_passive"
+  name = "Killing Instinct"
+  slot = 0
+  cast_time = 0
+  channel_time = 0
+  mana_cost = 0
+  base_cooldown = 0
+  cooldown_per_rank = 0
+  targeting = "self_only"
+  effects = []
+  [heroes.skills.shape]
+  shape = "self_cast"
+
+  [[heroes.skills]]
+  id = "wisp_blink"
+  name = "Blink Strike"
+  slot = 1
+  cast_time = 1
+  channel_time = 0
+  mana_cost = 50
+  base_cooldown = 140
+  cooldown_per_rank = 7
+  targeting = "enemies"
+  [heroes.skills.shape]
+  shape = "dash"
+  distance = 4_000_000
+    [[heroes.skills.effects]]
+    effect = "damage"
+    school = "physical"
+    flat = 65
+    ad_permille = 750
+    target_missing_hp_permille = 60
+
+  [[heroes.skills]]
+  id = "wisp_veil"
+  name = "Veil"
+  slot = 2
+  cast_time = 2
+  channel_time = 0
+  mana_cost = 55
+  base_cooldown = 220
+  cooldown_per_rank = 14
+  targeting = "self_only"
+  [heroes.skills.shape]
+  shape = "self_cast"
+    [[heroes.skills.effects]]
+    effect = "apply"
+    buff_id = "veil"
+    kind = "stat"
+    duration = 50
+    tick_amount = 0
+    tick_interval = 0
+    [heroes.skills.effects.policy]
+    policy = "refresh"
+    [heroes.skills.effects.modifier]
+    move_speed = 60_000
+
+  [[heroes.skills]]
+  id = "wisp_execute"
+  name = "Last Word"
+  slot = 3
+  cast_time = 4
+  channel_time = 0
+  mana_cost = 95
+  base_cooldown = 520
+  cooldown_per_rank = 32
+  targeting = "enemies"
+  [heroes.skills.shape]
+  shape = "targeted"
+  range = 2_400_000
+    [[heroes.skills.effects]]
+    effect = "damage"
+    school = "physical"
+    flat = 150
+    ad_permille = 800
+    target_missing_hp_permille = 180

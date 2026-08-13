@@ -1,0 +1,19 @@
+# Workspace-wide clippy configuration.
+#
+# `std`'s hash maps seed their hasher randomly per process, so iteration order
+# differs between runs and between platforms. NEXUS ARENA's replays depend on
+# traversal order being a property of the data rather than of a hasher, and no
+# crate in this workspace currently uses either type — so banning them costs
+# nothing today and prevents a whole class of irreproducibility later.
+#
+# Use a `Vec` slot table where ids are dense (see `nexus_arena::world`), or a
+# `BTreeMap` where they are not. `BTreeMap` also gives validation errors a stable
+# order, which makes them assertable.
+#
+# The float ban is NOT here: it cannot be workspace-wide, because `nexus-solver`
+# and `nexus-tui` legitimately compute with floats. It is applied per-crate as
+# `#![deny(clippy::float_arithmetic)]` in `crates/arena/src/lib.rs`.
+disallowed-types = [
+    { path = "std::collections::HashMap", reason = "iteration order is seed-randomised; use a Vec slot table or a BTreeMap" },
+    { path = "std::collections::HashSet", reason = "iteration order is seed-randomised; use a sorted Vec or a BTreeSet" },
+]
