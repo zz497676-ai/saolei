@@ -1,0 +1,32 @@
+[package]
+name = "nexus-site"
+description = "Deterministic static-site generator for a personal blog: Markdown in, a byte-reproducible tree of self-contained pages out."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+
+# NOTE (ARCH.md section 7): this is the personal site's pure computation layer.
+# It never touches the filesystem, the network or the clock — `SourceDoc` values
+# come in, a `RenderedSite` goes out. That is what makes the build
+# byte-reproducible, and it is why `tests/constitution.rs` can drive the entire
+# pipeline from in-memory fixtures without a tempdir.
+#
+# It must stay free of async runtimes and I/O, the same way `nexus-assess` does.
+# CI enforces this with `cargo tree` — see `.github/workflows/ci.yml`.
+#
+# `pulldown-cmark` is the one external crate here, and the exception is
+# deliberate: CommonMark has thousands of edge cases and hand-rolling it would
+# be a bad trade for someone who wants to write long-form posts. It is a
+# deterministic pure function, so it costs nothing in reproducibility.
+# Everything else this crate needs — dates, front matter, slugs, HTML escaping,
+# percent encoding — is hand-written, for exactly the reason
+# `nexus_core::Rng64` does not use `rand`: a fixed implementation is a
+# reproducible one.
+[dependencies]
+thiserror = { workspace = true }
+pulldown-cmark = { workspace = true }
+
+[lints]
+workspace = true

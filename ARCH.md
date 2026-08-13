@@ -318,3 +318,225 @@ Trait 保持同步、对象安全、无生命周期参数，与 `nexus_core::Eng
 Typst / PDF 渲染、支付 Webhook、网盘交付、小红书图文卡片均不在当前范围内。
 接缝已经留好：`AssessmentReport` 是结构化数据，在 `to_markdown()` 之外再加 `to_typst()`
 是纯增量工作，不需要改动任何既有类型。
+
+---
+
+## 7. 个人站（`nexus-site` / `nexus-site-cli`）
+
+第三条产品线，和前两条都没有依赖关系：一个人的博客。
+`content/` 里的 Markdown 进去，`dist/` 里一棵自包含的 HTML 树出来，GitHub Pages 免费托管。
+
+它的切分点与前两条同源，只是位置不同：
+
+| 产品 | Rust 负责 | 另一边负责 |
+|---|---|---|
+| 扫雷 | 数学 | LLM 叙事 |
+| 自测 | 维度向量 | 预写语料 |
+| **个人站** | **结构** | **人写内容** |
+
+凡是能被检查的——日期、slug、链接目标、排序、转义、部署前缀——都是一个类型或一条测试；
+剩下的是作者自己的 Markdown，而且随时能带走。
+
+### 7.1 分层
+
+```
+                   ┌──────────────────┐
+                   │  nexus-site-cli  │   读 content/ · 写 dist/ · axum 预览
+                   └────────┬─────────┘
+                            ▼
+                   ┌──────────────────┐
+                   │    nexus-site    │   纯计算：解析 · 渲染 · 索引
+                   └──────────────────┘
+```
+
+`nexus-site` **一次文件系统调用都没有**：收 `SourceDoc` 值，还 `RenderedSite` 值。
+所以 `crates/site/tests/constitution.rs` 能用内存 fixture 跑通整条流水线——
+不需要 tempdir，正如 `nexus-web` 的测试不需要绑端口。CI 用 `cargo tree` 守这条线。
+
+依赖只有两个：`thiserror` 和 `pulldown-cmark`。
+
+**关于那一个外部 crate。** CommonMark 有几千条边角规则，手写不现实，而这个站是拿来写长文的。
+`pulldown-cmark` 是确定性纯函数，不破坏可复现性，所以破例。除它之外——日期、front matter、
+slug、HTML 转义、百分号编解码、命令行参数——**全部手写**，理由与 `Rng64` 不用 `rand` 完全一样：
+固定的实现才是可复现的实现。`markdown.rs` 是唯一 `use pulldown_cmark` 的文件。
+
+`nexus-site-cli` 那边：`axum` + `tokio`（只为预览）、`tracing`。没有 `clap`——
+三个子命令四个参数不值 30 个传递依赖，而且 `Cli::parse_from` 写成纯函数就能单测。
+也没有 `notify`，理由见 7.3 铁律 3。
+
+### 7.2 四条铁律 → 代码落点
+
+| 铁律 | 落点 | 测试 |
+|---|---|---|
+| **1. 零成本部署** | 产物是 `RenderedSite`（`BTreeMap<OutputPath, Vec<u8>>`），没有任何需要进程的东西 | `the_product_is_a_tree_of_static_files` |
+| —— 免费托管的前缀 | `config::BasePath` + `route::Route::href`：**唯一**能造链接的地方 | `every_internal_link_carries_the_deployment_prefix` |
+| **2. 页面自包含** | `theme::STYLESHEET` 与 `theme::FAVICON` 内联进每个页面；`render::layout::document` 是唯一发 `<html>` 的函数 | `every_page_is_self_contained` |
+| **3. 构建可复现** | `Renderer` 同步、对象安全、无生命周期参数；全程 `BTreeMap` 与显式排序，无时钟无随机 | `the_build_is_byte_reproducible`、`the_order_documents_arrive_in_does_not_matter` |
+| —— 构建预算 | 50 篇整站构建 < 100ms | `a_fifty_post_corpus_builds_well_inside_the_budget` |
+| **4. 内容能带走** | `content/` 是纯 Markdown；`SourceDoc` 值语义，解析器只读 | `the_parser_never_rewrites_the_source` |
+| **守门员** | `content::SiteContent::try_new` 是唯一入口，错误指名文件与行号 | `every_authoring_mistake_names_the_file_it_is_in` |
+| 禁用 `panic!` / `.unwrap()` | 两个新 crate 的 `lib.rs` 顶部 `#![deny(clippy::unwrap_used, expect_used, panic, indexing_slicing)]` | 编译器 |
+
+最后一条沿用第 6.2 节的先例：只在新 crate 上开，老四个 crate 的测试骨架大量使用 `unwrap`。
+注意 `clippy::todo` **没有**打开——Phase 1 的骨架全是 `todo!()`，待办清单清空之后再开。
+
+### 7.3 关键设计决策
+
+**「自由」在这里的意思是不花钱。**
+产物是静态文件，公开仓库的 Pages 托管免费，CI 在免费额度内。没有服务器要续费，
+没有数据库要备份，没有第三方会在某天变成付费套餐。
+
+代价只有一条，但很尖锐：项目站点的地址是 `https://<用户名>.github.io/<仓库名>/`，
+所有根相对链接都必须带 `/<仓库名>/` 前缀，否则**整站一起 404**。
+这种细节写的那天没问题，半年后必然出错——所以它是个类型。`BasePath` 构造时归一化，
+`Route::href` 是唯一被允许产出链接的函数，渲染层想手写一个裸的 `/posts/…` 得特意绕路。
+
+**一个页面，三种写法。**
+`route.rs` 是这套设计的核心，因为同一个页面在三个地方有三种拼法，写错任何一对都会坏：
+
+| | `Route::output_path` | `Route::authored_href` | `Route::href(base)` |
+|---|---|---|---|
+| 是什么 | 磁盘上的文件 | 作者在 Markdown 里手写的链接 | 渲染器产出的链接 |
+| `Post("hello")` | `posts/hello/index.html` | `/posts/hello/` | `/saolei/posts/hello/` |
+| `Tag("随笔")` | `tags/随笔/index.html` | `/tags/随笔/` | `/saolei/tags/%E9%9A%8F%E7%AC%94/` |
+
+注意 `Tag` 那一行的不对称：输出路径是目录名，保留原字；href 是 URL，百分号编码。
+搞反了就是中文标签页 404 的经典死法。三者由同一个枚举算出，所以不可能各自漂移，
+`every_internal_link_resolves_to_a_real_page` 因此是在验证一个设计上已经成立的性质。
+
+**Slug 允许 Unicode。**
+显而易见的规则是 `[a-z0-9-]`，但这里是中文博客——「随笔」应该拿到 `/tags/随笔/`，
+不是 `/tags/tag-3/`。所以 `Slug` 按**安全性**拒绝而不是按字母表：不许有分隔符、
+不许有点段、不许有必须转义才能过路径的字符。剩下的一律放行，出 href 时精确编码一次。
+
+**front matter 是手写解析器。**
+字段集合是封闭的（文章六个键，`site.toml` 五个）。通用 TOML 会带来日期、整数、浮点、
+表、表数组、多行字符串——下游一个都消费不了——换来一个依赖和更差的报错。
+更差的报错才是关键：守门员的承诺是「失败时指名文件**和行号**」，八十行解析器是兑现它的方式。
+数组因此只支持单行，正是为了让行号永远精确。`site.toml` 复用同一个解析器，一套语法两个调用点。
+
+**预览服务器每次请求重建整站。**
+听起来浪费，实际是个位数毫秒（预算测试压着 50 篇 < 100ms）。换来的是整整一类 bug 的消失：
+没有缓存要失效，没有防抖窗口，没有「编辑器写临时文件绕过了监听」，没有重命名后的残留页面，
+也没有 `notify` 这个每个平台一套实现的依赖。存盘、刷新、看见。
+附带好处是预览走的就是真实构建路径，会让 CI 红的错误当场就红。
+
+**报错必须指名现场。**
+`SiteError` 的每个变体都带文件名，front matter 相关的还带行号。
+构建挂了要能直接打开对应的文章、跳到对应的行——「invalid input」等于让作者二分自己的博客。
+刻意不叫 `EngineError`：那个名字属于 `nexus-core`，理由同 6.3 节 `AssessmentError`。
+
+**草稿先校验，后丢弃。**
+`draft = true` 的文章照样完整解析和校验，只在渲染前被剔除。所以写坏的草稿在动笔那天报错，
+而不是发布那天。指向草稿的站内链接同样算断链——那个页面不会被产出，链接就是坏的。
+
+**输出目录有个守卫。**
+`build` 会清空 `--out`。清空一个打错的路径是不可恢复的，所以非空目录必须含有 `.nojekyll`
+（每次构建都会写）才允许清空，否则 `UnsafeOutputDir`。这是全套代码里唯一一个
+「缺了它就会造成不可挽回后果」的检查。
+
+### 7.4 类型速查
+
+#### nexus-site
+
+| 模块 | 类型 | 说明 |
+|---|---|---|
+| `source` | `DocPath` / `SourceDoc` | 受校验的相对路径（拒绝 `..`、绝对路径、反斜杠）+ 未解析原文 |
+| `date` | `Date` | 手写。严格 `YYYY-MM-DD`，闰年校验，字段序即 `Ord` 序 |
+| `slug` | `Slug` / `Tag` | 安全的 URL 段（允许 Unicode）；`Tag` 分开保存 label 与 slug |
+| `frontmatter` | `Table` / `Entry` / `Value` / `Document` | 手写解析器，`Value` 三态：字符串 / 字符串数组 / 布尔 |
+| `markdown` | `render` / `link_targets` / `to_plain_text` | 唯一接触 `pulldown-cmark` 的模块 |
+| `post` | `FrontMatter` / `Post` | 必填 `title` `date`；阅读时长按 CJK 300 字·英文 200 词/分 |
+| `content` | `SiteContent` / `TagGroup` / `YearGroup` | **守门员** + 三个显式排序的索引 |
+| `config` | `SiteConfig` / `BasePath` | 站点设置；`BasePath` 是铁律 1 的落点 |
+| `route` | `Route` / `OutputPath` | 页面枚举与三种拼法（见 7.3） |
+| `theme` | `PALETTE` / `STYLESHEET` / `FAVICON` | 移植自 `tui/theme.rs` 的色板。**Phase 1 已写全** |
+| `html` | `escape_text` / `escape_attribute` / `encode_path_segment` | 三个上下文，不可互换 |
+| `render` | `Renderer` / `DefaultRenderer` / `RenderedSite` | 对外契约 |
+| `render::layout` | `PageShell` / `document` / `nav` / `entry` … | 页面外壳与共享片段 |
+| `render::pages` | `home` / `post` / `tags` / `tag` / `archive` / `not_found` | 六种页面 |
+| `error` | `SiteError` | 结构化错误。**Phase 1 已写全** |
+
+#### nexus-site-cli
+
+| 模块 | 说明 |
+|---|---|
+| `cli` | 手写参数解析。**Phase 1 已写全**：`parse_from` / `Command::parse` / `USAGE` |
+| `load` | 递归读 `content/`，字典序，跳过点文件 |
+| `build` | `run` / `check` / `write_site` / `ensure_safe_to_clear` |
+| `serve` | axum 预览、请求路径→输出路径、百分号解码 |
+| `error` | `CliError`。**Phase 1 已写全** |
+| `testing` | `Scratch` 临时目录。**Phase 1 已写全**（测试跑不起来就没法填实现） |
+
+### 7.5 产物与命令
+
+```
+dist/
+  index.html               文章列表，日期倒序
+  posts/<slug>/index.html  单篇
+  tags/index.html          标签总览
+  tags/<tag>/index.html    单标签
+  archive/index.html       按年归档
+  404.html                 GitHub Pages 自动使用
+  .nojekyll                挡住 Jekyll，兼作输出目录的身份标记
+```
+
+```bash
+cargo run -p nexus-site-cli -- serve                      # 本地预览 127.0.0.1:8788
+cargo run -p nexus-site-cli -- build --base-path /saolei/ # 构建到 dist/
+cargo run -p nexus-site-cli -- check                      # 只校验，CI 用
+```
+
+`.github/workflows/pages.yml` 负责发布。**它现在只留了 `workflow_dispatch` 手动触发**——
+`build` 还是 `todo!()`，自动触发会让 main 每次都红。待办清单清空后，把里面 `push:` 那一段
+和 `ci.yml` 里 `Content validates` 那一步一起取消注释。
+
+首次部署还需要在仓库的 Settings → Pages 里把 Source 设成 GitHub Actions。
+
+### 7.6 Phase 2 工作清单
+
+依赖关系决定顺序，上面没通下面跑不起来。
+
+| # | 目标 | 文件 |
+|---|---|---|
+| 1 | `Date::new` / `parse` / `is_leap_year` / `days_in_month` / 两种格式化 | `site/src/date.rs` |
+| 2 | `Slug::parse` / `normalise` / `from_file_stem`、`Tag::new` | `site/src/slug.rs` |
+| 3 | `DocPath::parse` 及其四个查询 | `site/src/source.rs` |
+| 4 | `escape_text` / `escape_attribute` / `encode_path_segment` | `site/src/html.rs` |
+| 5 | `frontmatter::split` / `parse_table` + `Table` 的取值方法（**行号必须精确**） | `site/src/frontmatter.rs` |
+| 6 | `markdown::render` / `link_targets` / `to_plain_text` | `site/src/markdown.rs` |
+| 7 | `BasePath::parse` / `join`、`SiteConfig::parse` | `site/src/config.rs` |
+| 8 | `OutputPath::parse`、`Route` 的三种拼法 | `site/src/route.rs` |
+| 9 | `Post::from_source` / `excerpt`、`reading_minutes` | `site/src/post.rs` |
+| 10 | `SiteContent::try_new`（**守门员**）+ 索引 + `routes` | `site/src/content.rs` |
+| 11 | `RenderedSite` 的增删查、`layout::*` | `site/src/render/{mod,layout}.rs` |
+| 12 | `pages::*`、`DefaultRenderer::render` | `site/src/render/{pages,mod}.rs` |
+| 13 | `load::*`、`build::*` | `site-cli/src/{load,build}.rs` |
+| 14 | `serve::*`、`main::dispatch` | `site-cli/src/{serve,main}.rs` |
+
+第 1~10 步跑完，`crates/site` 的单测应该全绿；第 12 步跑完，`constitution.rs` 全绿；
+第 13 步跑完，`cargo run -p nexus-site-cli -- build` 就能吐出 `dist/`。
+
+`cli::parse_from` 与 `Command::parse` **Phase 1 已经写完并且测试全绿**——它们是纯函数，
+而且 `--help` 得先能用，否则骨架连自我介绍都做不到。
+
+实现时的约定与第 4 节那六条相同：一次一个函数、不改签名（要改先改本文件）、
+`#[allow(dead_code)]` 是临时的（`markdown.rs::options` 上有一处）、不给 `nexus-site` 加依赖。
+
+### 7.7 后续阶段的接缝
+
+RSS/Atom、sitemap、关于页、项目展示页、评论、搜索、分页、代码高亮**都不在当前范围**，
+但接缝已经留好，而且都是纯增量：
+
+| 想加什么 | 怎么加 |
+|---|---|
+| 关于页 / 项目页 | `Route` 加一个变量，编译器会指出每一处需要新分支的 `match` |
+| RSS / sitemap | `render::pages` 加一个函数；`RenderedSite` 本来就装任意字节，不限于 HTML |
+| 换主题 | 再实现一个 `Renderer`；`DefaultRenderer` 是 unit struct，没有开关要改 |
+| 代码高亮 | `markdown.rs` 里给 `CodeBlock` 事件加一层处理。代价是 `syntect` 那套语法与主题文件 |
+| 分页 | `pages::home` 内部的事，`Route::Home` 变成带页码的变量 |
+| 自定义域名 | `base_path` 改回 `/`，删掉 CI 里的 `--base-path` |
+
+不在范围内但值得先说清的一条：**LLM 不进构建路径**。
+和 6.3 节同源——构建必须是纯计算才可复现、才免费、才能在预览里每次请求跑一遍。
+真要用模型润色，它只能是离线的写作辅助，产出照样是签进仓库的 Markdown。
